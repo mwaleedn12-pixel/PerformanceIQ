@@ -23,6 +23,7 @@ class PlayerProfileScreen extends StatefulWidget {
 class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   late Future<Map<String, PlayerFormatStats>> _statsFuture;
   String? _selectedFormat;
+  int _formWindow = 5;
 
   @override
   void initState() {
@@ -51,7 +52,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
       final uri = Uri.parse('${SupabaseConfig.url}/rest/v1/cricket_matches')
           .replace(
             queryParameters: {
-              'select': 'match_id,match_type,full_data',
+              'select': 'match_id,match_date,match_type,teams,full_data',
               'teams': teamFilter,
               'order': 'match_date.desc',
               'limit': '500',
@@ -88,7 +89,30 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
           .toString();
       final stats = byFormat.putIfAbsent(format, PlayerFormatStats.new);
       if (!stats.matchIds.add(matchId)) continue;
-      stats._addMatch(fullData, widget.player.name);
+      final matchTeams = (info['teams'] as List<dynamic>? ?? const [])
+          .map((team) => team.toString())
+          .toList();
+      final lineup = info['players'] is Map<String, dynamic>
+          ? info['players'] as Map<String, dynamic>
+          : const <String, dynamic>{};
+      final playerTeams = lineup.entries
+          .where(
+            (entry) =>
+                entry.value is List &&
+                (entry.value as List).contains(widget.player.name),
+          )
+          .map((entry) => entry.key)
+          .toSet();
+      stats.recentPerformances.add(
+        stats._addMatch(
+          fullData,
+          widget.player.name,
+          matchDate: row['match_date']?.toString(),
+          opposition: matchTeams
+              .where((team) => !playerTeams.contains(team))
+              .join(' · '),
+        ),
+      );
     }
     return byFormat;
   }
@@ -159,6 +183,8 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                   _emptyStats()
                 else ...[
                   _overviewGrid(stats),
+                  const SizedBox(height: 21),
+                  _recentFormCard(stats),
                   const SizedBox(height: 21),
                   const _Eyebrow('BATTING'),
                   const SizedBox(height: 10),
@@ -407,6 +433,212 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     ),
   );
 
+  Widget _recentFormCard(PlayerFormatStats stats) {
+    final recent = stats.recentPerformances.take(_formWindow).toList();
+    final trend = _formTrend(recent);
+    final batted = recent.where((match) => match.batted).toList();
+    final averageRuns = batted.isEmpty
+        ? '—'
+        : (batted.fold<int>(0, (total, match) => total + match.runs) /
+                  batted.length)
+              .toStringAsFixed(1);
+    final wickets = recent.fold<int>(
+      0,
+      (total, match) => total + match.wickets,
+    );
+    final maxRuns = recent.fold<int>(
+      0,
+      (highest, match) => match.runs > highest ? match.runs : highest,
+    );
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: _panel,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: _line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(child: _Eyebrow('RECENT FORM')),
+              DropdownButton<int>(
+                value: _formWindow,
+                underline: const SizedBox(),
+                isDense: true,
+                items: const [5, 10, 15]
+                    .map(
+                      (count) => DropdownMenuItem(
+                        value: count,
+                        child: Text('Last $count'),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (count) {
+                  if (count != null) setState(() => _formWindow = count);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Text(
+            '${recent.length} matches available · newest first',
+            style: const TextStyle(color: _muted, fontSize: 10),
+          ),
+          const SizedBox(height: 3),
+          const Text(
+            'Trend compares the latest half with the earlier half; DNB counts as 0 in the trend.',
+            style: TextStyle(color: Color(0xFF718078), fontSize: 9),
+          ),
+          const SizedBox(height: 13),
+          Row(
+            children: [
+              Expanded(child: _formSummary('AVG RUNS', averageRuns)),
+              Expanded(child: _formSummary('WICKETS', '$wickets')),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    const Text(
+                      'RUNS TREND',
+                      style: TextStyle(
+                        color: _muted,
+                        fontSize: 9,
+                        letterSpacing: .6,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Icon(trend.icon, size: 14, color: trend.color),
+                        const SizedBox(width: 4),
+                        Text(
+                          trend.label,
+                          style: TextStyle(
+                            color: trend.color,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          if (recent.isEmpty)
+            const Text(
+              'No recent match data for this format.',
+              style: TextStyle(color: _muted, fontSize: 11),
+            )
+          else
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: recent.map((match) {
+                  final ratio = maxRuns == 0 ? 0.0 : match.runs / maxRuns;
+                  final barHeight = 7 + ratio * 52;
+                  return SizedBox(
+                    width: 58,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Text(
+                            match.batted ? '${match.runs}' : 'DNB',
+                            style: const TextStyle(fontSize: 9, color: _muted),
+                          ),
+                          const SizedBox(height: 4),
+                          Container(
+                            height: barHeight,
+                            decoration: BoxDecoration(
+                              color: match == recent.first
+                                  ? _lime
+                                  : const Color(0xFF49613D),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            match.shortDate,
+                            style: const TextStyle(fontSize: 8, color: _muted),
+                          ),
+                          Text(
+                            match.oppositionShort,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 8, color: _muted),
+                          ),
+                          if (match.wickets > 0)
+                            Text(
+                              'W${match.wickets}',
+                              style: const TextStyle(
+                                fontSize: 8,
+                                color: _lime,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _formSummary(String label, String value) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: const TextStyle(color: _muted, fontSize: 9, letterSpacing: .6),
+      ),
+      const SizedBox(height: 3),
+      Text(
+        value,
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+      ),
+    ],
+  );
+
+  _FormTrend _formTrend(List<PlayerMatchPerformance> matches) {
+    final split = (matches.length / 2).ceil();
+    if (matches.length < 2 || split >= matches.length) {
+      return const _FormTrend('Need more data', Icons.remove_rounded, _muted);
+    }
+    final latest =
+        matches.take(split).fold<int>(0, (sum, match) => sum + match.runs) /
+        split;
+    final earlierMatches = matches.skip(split).toList();
+    final earlier =
+        earlierMatches.fold<int>(0, (sum, match) => sum + match.runs) /
+        earlierMatches.length;
+    final difference = latest - earlier;
+    if (difference > 0.5) {
+      return const _FormTrend('Rising', Icons.trending_up_rounded, _lime);
+    }
+    if (difference < -0.5) {
+      return const _FormTrend(
+        'Falling',
+        Icons.trending_down_rounded,
+        Color(0xFFF1BD73),
+      );
+    }
+    return const _FormTrend('Steady', Icons.trending_flat_rounded, _muted);
+  }
+
   Widget _identityDetail(IconData icon, String label, String value) => Row(
     children: [
       Icon(icon, size: 15, color: _lime),
@@ -587,6 +819,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
 
 class PlayerFormatStats {
   final Set<String> matchIds = {};
+  final List<PlayerMatchPerformance> recentPerformances = [];
   int battingInnings = 0;
   int notOuts = 0;
   int runs = 0;
@@ -628,9 +861,25 @@ class PlayerFormatStats {
   String get bestFigures =>
       bestBowlingRuns == null ? '—' : '$bestBowlingWickets/$bestBowlingRuns';
 
-  void _addMatch(Map<String, dynamic> fullData, String name) {
+  PlayerMatchPerformance _addMatch(
+    Map<String, dynamic> fullData,
+    String name, {
+    required String? matchDate,
+    required String opposition,
+  }) {
     final innings = fullData['innings'];
-    if (innings is! List) return;
+    if (innings is! List) {
+      return PlayerMatchPerformance(
+        matchDate: matchDate,
+        opposition: opposition,
+        runs: 0,
+        wickets: 0,
+        batted: false,
+      );
+    }
+    var matchRuns = 0;
+    var matchWickets = 0;
+    var matchBattingInnings = 0;
     for (final item in innings) {
       if (item is! Map<String, dynamic>) continue;
       final overs = item['overs'];
@@ -693,6 +942,7 @@ class PlayerFormatStats {
             if (bowler == name && !_isBowlerUncredited(kind)) {
               wickets++;
               bowlerInningsWickets++;
+              matchWickets++;
               final wicketType = _displayWicketType(kind);
               wicketTypes.update(
                 wicketType,
@@ -730,7 +980,9 @@ class PlayerFormatStats {
       }
       if (!appearedAtBat) continue;
       battingInnings++;
+      matchBattingInnings++;
       runs += inningRuns;
+      matchRuns += inningRuns;
       if (inningRuns >= 100) {
         hundreds++;
       } else if (inningRuns >= 50) {
@@ -748,6 +1000,13 @@ class PlayerFormatStats {
         highestNotOut = true;
       }
     }
+    return PlayerMatchPerformance(
+      matchDate: matchDate,
+      opposition: opposition,
+      runs: matchRuns,
+      wickets: matchWickets,
+      batted: matchBattingInnings > 0,
+    );
   }
 
   bool _isBowlerUncredited(String kind) => const {
@@ -769,6 +1028,39 @@ class PlayerFormatStats {
     'obstructing the field' => 'Obstructing field',
     _ => kind.isEmpty ? 'Other' : kind,
   };
+}
+
+class PlayerMatchPerformance {
+  const PlayerMatchPerformance({
+    required this.matchDate,
+    required this.opposition,
+    required this.runs,
+    required this.wickets,
+    required this.batted,
+  });
+
+  final String? matchDate;
+  final String opposition;
+  final int runs;
+  final int wickets;
+  final bool batted;
+
+  String get shortDate => matchDate != null && matchDate!.length >= 10
+      ? matchDate!.substring(5, 10)
+      : '—';
+  String get oppositionShort {
+    final team = opposition.trim();
+    if (team.isEmpty) return 'Match';
+    return team.length <= 10 ? team : '${team.substring(0, 9)}…';
+  }
+}
+
+class _FormTrend {
+  const _FormTrend(this.label, this.icon, this.color);
+
+  final String label;
+  final IconData icon;
+  final Color color;
 }
 
 class _Metric {

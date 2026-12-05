@@ -29,6 +29,30 @@ SOURCE_URL = "https://cricsheet.org/matches/"
 BATCH_SIZE = 20
 
 
+def check_api(base_url: str, secret: str) -> None:
+    """Confirm the key reaches this project's Data API and the table is exposed."""
+    url = f"{base_url.rstrip('/')}/rest/v1/cricket_players?select=player_id&limit=1"
+    request = urllib.request.Request(
+        url,
+        headers={"apikey": secret, "Accept": "application/json"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            if response.status != 200:
+                raise RuntimeError(f"Supabase player-table preflight returned HTTP {response.status}.")
+    except urllib.error.HTTPError as error:
+        detail = error.read().decode("utf-8", errors="replace").strip()
+        request_id = error.headers.get("sb-request-id") or error.headers.get("x-request-id")
+        suffix = f" Request ID: {request_id}." if request_id else ""
+        message = detail[:800] if detail else "The response body was empty."
+        raise RuntimeError(
+            f"Supabase preflight failed with HTTP {error.code}: {message}{suffix} "
+            "Confirm the secret key and project URL belong to the same project, the migration created cricket_players, and public is exposed in Data API settings."
+        ) from error
+    print("Supabase Data API and cricket_players table are reachable.")
+
+
 def post_rows(base_url: str, secret: str, table: str, rows: list[dict[str, Any]]) -> None:
     if not rows:
         return
@@ -57,11 +81,14 @@ def post_rows(base_url: str, secret: str, table: str, rows: list[dict[str, Any]]
                 continue
             request_id = error.headers.get("sb-request-id") or error.headers.get("x-request-id")
             error_code = error.headers.get("sb-error-code")
+            content_type = error.headers.get("content-type")
             diagnostics = []
             if error_code:
                 diagnostics.append(f"Supabase error code: {error_code}")
             if request_id:
                 diagnostics.append(f"Request ID: {request_id}")
+            if content_type:
+                diagnostics.append(f"Response type: {content_type}")
             if detail.strip():
                 diagnostics.append(detail.strip()[:1000])
             else:
@@ -115,13 +142,18 @@ def main() -> int:
     args = parser.parse_args()
 
     base_url = os.environ.get("SUPABASE_URL", "https://xiytslnscinehqvczxux.supabase.co").strip()
-    secret = os.environ.get("SUPABASE_SECRET_KEY") or getpass.getpass("Supabase secret key (input hidden): ")
+    secret = (os.environ.get("SUPABASE_SECRET_KEY") or getpass.getpass("Supabase secret key (input hidden): ")).strip()
     if not secret.strip():
         print("A Supabase secret key is required.", file=sys.stderr)
+        return 2
+    if not secret.startswith("sb_secret_"):
+        print("Use the server-side Supabase secret key (it starts with sb_secret_), not the publishable key.", file=sys.stderr)
         return 2
     if not args.archive.is_file():
         print(f"Archive not found: {args.archive}", file=sys.stderr)
         return 2
+
+    check_api(base_url, secret)
 
     matches: list[dict[str, Any]] = []
     people: dict[str, dict[str, Any]] = {}

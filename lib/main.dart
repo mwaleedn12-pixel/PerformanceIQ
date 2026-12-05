@@ -65,6 +65,7 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _obscurePassword = true;
   bool _busy = false;
   bool _signedIn = false;
+  int _selectedSection = 0;
   bool _weeklyDigest = true;
   String _preferredFormat = 'T20';
   final Set<String> _favoritePlayers = {'Virat Kohli', 'Babar Azam'};
@@ -162,7 +163,9 @@ class _AuthScreenState extends State<AuthScreen> {
               final wide = constraints.maxWidth > 760;
               return SingleChildScrollView(
                 padding: EdgeInsets.symmetric(horizontal: wide ? 36 : 24, vertical: 24),
-                child: wide
+                child: _signedIn
+                    ? _signedInPanel()
+                    : wide
                     ? Row(children: [Expanded(child: _brandPanel()), const SizedBox(width: 56),
                         SizedBox(width: 420, child: _authPanel())])
                     : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -207,7 +210,7 @@ class _AuthScreenState extends State<AuthScreen> {
       );
 
   Widget _authPanel() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (_signedIn) ...[_profilePanel()] else ...[
+        if (_signedIn) ...[_signedInPanel()] else ...[
           const _LiveTag(), const SizedBox(height: 22),
           Text(_title, style: Theme.of(context).textTheme.headlineMedium),
           const SizedBox(height: 8), Text(_subtitle, style: Theme.of(context).textTheme.bodyMedium),
@@ -239,6 +242,104 @@ class _AuthScreenState extends State<AuthScreen> {
           const Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.shield_outlined, size: 15, color: Color(0xFF718078)), SizedBox(width: 7), Text('Your cricket insights, all in one place', style: TextStyle(fontSize: 12, color: Color(0xFF718078)))]),
         ],
       ]);
+
+  Widget _signedInPanel() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const _LogoMark(), const SizedBox(width: 11),
+          const Text('PERFORMANCE', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.5)),
+          const SizedBox(width: 4), const Text('IQ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Color(0xFFB9F36A), letterSpacing: 1.5)),
+          const Spacer(),
+          PopupMenuButton<String>(tooltip: 'Account menu', onSelected: (value) {
+            if (value == 'profile') setState(() => _selectedSection = 1);
+            if (value == 'signout') setState(() { _signedIn = false; _selectedSection = 0; });
+          }, itemBuilder: (context) => const [PopupMenuItem(value: 'profile', child: Text('Profile & settings')), PopupMenuItem(value: 'signout', child: Text('Sign out'))], child: CircleAvatar(backgroundColor: const Color(0xFF263525), child: Text((_nameController.text.trim().isEmpty ? 'P' : _nameController.text.trim()[0]).toUpperCase(), style: const TextStyle(color: Color(0xFFB9F36A), fontWeight: FontWeight.w800)))),
+        ]),
+        const SizedBox(height: 26),
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(color: const Color(0xFF121917), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF29332F))),
+          child: Row(children: [
+            _navButton('Home', Icons.home_rounded, 0),
+            _navButton('Profile', Icons.person_outline_rounded, 1),
+          ]),
+        ),
+        const SizedBox(height: 26),
+        if (_selectedSection == 0) _homeDashboard() else _profilePanel(),
+      ]);
+
+  Widget _navButton(String label, IconData icon, int index) => Expanded(child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(11),
+          onTap: () => setState(() => _selectedSection = index),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            decoration: BoxDecoration(color: _selectedSection == index ? const Color(0xFF263525) : Colors.transparent, borderRadius: BorderRadius.circular(11)),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(icon, size: 17, color: _selectedSection == index ? const Color(0xFFB9F36A) : const Color(0xFF718078)), const SizedBox(width: 8), Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _selectedSection == index ? Colors.white : const Color(0xFF9AA69F)))]),
+          ),
+        ),
+      ));
+
+  Widget _homeDashboard() {
+    final firstName = _nameController.text.trim().split(' ').first;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Row(children: [Icon(Icons.wb_sunny_outlined, size: 16, color: Color(0xFFB9F36A)), SizedBox(width: 8), Text('YOUR CRICKET INTELLIGENCE HUB', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.1, color: Color(0xFFB9F36A))), Spacer(), _SampleBadge()]),
+      const SizedBox(height: 13),
+      Text('Good to see you${firstName.isEmpty ? '' : ', $firstName'}.', style: const TextStyle(fontSize: 29, fontWeight: FontWeight.w800, letterSpacing: -1)),
+      const SizedBox(height: 6),
+      const Text('Your game, at a glance.', style: TextStyle(color: Color(0xFF9AA69F))),
+      const SizedBox(height: 22),
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(22),
+        decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF243622), Color(0xFF17221A)], begin: Alignment.topLeft, end: Alignment.bottomRight), borderRadius: BorderRadius.circular(21), border: Border.all(color: const Color(0xFF405738))),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Row(children: [Icon(Icons.auto_awesome_rounded, size: 17, color: Color(0xFFB9F36A)), SizedBox(width: 8), Text('ON YOUR RADAR', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.1, color: Color(0xFFB9F36A))), Spacer(), Text('DEMO INSIGHT', style: TextStyle(fontSize: 9, color: Color(0xFF9AA69F), letterSpacing: .8))]),
+          const SizedBox(height: 14),
+          const Text('Follow a player to start tracking their form.', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, height: 1.3)),
+          const SizedBox(height: 8),
+          const Text('Your dashboard will bring recent performances and key trends together here.', style: TextStyle(color: Color(0xFFB1BEB4), height: 1.45)),
+          const SizedBox(height: 16),
+          TextButton.icon(onPressed: () => setState(() => _selectedSection = 1), icon: const Icon(Icons.person_search_rounded, size: 17), label: const Text('Choose favorites')),
+        ]),
+      ),
+      const SizedBox(height: 23),
+      Row(children: [const Expanded(child: _SectionHeading('QUICK ANALYTICS')), Text(_preferredFormat, style: const TextStyle(fontSize: 11, color: Color(0xFF718078))), const SizedBox(width: 4), const Icon(Icons.keyboard_arrow_down_rounded, size: 17, color: Color(0xFF718078))]),
+      const SizedBox(height: 11),
+      Wrap(spacing: 10, runSpacing: 10, children: [
+        _quickLink('Player form', 'Recent performance', Icons.show_chart_rounded),
+        _quickLink('Compare', 'Players & teams', Icons.compare_arrows_rounded),
+        _quickLink('Leaderboards', 'Top performers', Icons.leaderboard_rounded),
+        _quickLink('Match centre', 'Scores & scorecards', Icons.sports_cricket_rounded),
+      ]),
+      const SizedBox(height: 24),
+      const _SectionHeading('RECENT MATCHES'),
+      const SizedBox(height: 11),
+      _matchRow('India', 'Australia', 'International match', Icons.sports_cricket_rounded),
+      const SizedBox(height: 9),
+      _matchRow('Pakistan', 'England', 'T20 match', Icons.sports_cricket_rounded),
+      const SizedBox(height: 24),
+      Row(children: [const Expanded(child: _SectionHeading('POPULAR TEAMS')), TextButton(onPressed: () {}, child: const Text('Explore all'))]),
+      Wrap(spacing: 9, runSpacing: 8, children: ['India', 'Pakistan', 'Australia', 'England'].map((team) => ActionChip(avatar: const Icon(Icons.shield_outlined, size: 15, color: Color(0xFFB9F36A)), label: Text(team), side: const BorderSide(color: Color(0xFF29332F)), backgroundColor: const Color(0xFF121917), onPressed: () {})).toList()),
+      const SizedBox(height: 19),
+      const Text('Dashboard modules are being connected step by step. Match and team entries shown here are sample placeholders.', style: TextStyle(color: Color(0xFF718078), fontSize: 11, height: 1.5)),
+    ]);
+  }
+
+  Widget _quickLink(String title, String subtitle, IconData icon) => SizedBox(
+        width: 260,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(15), onTap: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$title will be available in a later step'))),
+          child: Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFF121917), borderRadius: BorderRadius.circular(15), border: Border.all(color: const Color(0xFF29332F))), child: Row(children: [Container(width: 37, height: 37, decoration: BoxDecoration(color: const Color(0xFF202D20), borderRadius: BorderRadius.circular(11)), child: Icon(icon, size: 19, color: const Color(0xFFB9F36A))), const SizedBox(width: 11), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)), const SizedBox(height: 4), Text(subtitle, style: const TextStyle(color: Color(0xFF718078), fontSize: 10))]))])),
+        ),
+      );
+
+  Widget _matchRow(String home, String away, String format, IconData icon) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(color: const Color(0xFF121917), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF29332F))),
+        child: Row(children: [Icon(icon, color: const Color(0xFFB9F36A), size: 18), const SizedBox(width: 11), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('$home  ·  $away', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)), const SizedBox(height: 3), Text(format, style: const TextStyle(color: Color(0xFF718078), fontSize: 10))])), const Text('Sample', style: TextStyle(color: Color(0xFF718078), fontSize: 10))]),
+      );
 
   Widget _profilePanel() {
     final displayName = _nameController.text.trim().isEmpty ? 'Cricket fan' : _nameController.text.trim();
@@ -341,4 +442,23 @@ class _FieldLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.25, color: Color(0xFF9AA69F)));
+}
+
+class _SectionHeading extends StatelessWidget {
+  const _SectionHeading(this.label);
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.25, color: Color(0xFF9AA69F)));
+}
+
+class _SampleBadge extends StatelessWidget {
+  const _SampleBadge();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(color: const Color(0xFF1A211E), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFF344039))),
+        child: const Text('SAMPLE DATA', style: TextStyle(color: Color(0xFF9AA69F), fontSize: 8, fontWeight: FontWeight.w800, letterSpacing: .8)),
+      );
 }

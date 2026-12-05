@@ -17,6 +17,10 @@ flutter run
 
 - **FR-01 — Account and Authentication:** responsive sign-in, registration, and
   account-recovery screens with form validation and a demo-only local session.
+- **FR-02 — User Profile:** profile editing, preferences, favorites, and saved
+  analysis examples in the signed-in profile.
+- **FR-03 — Home Dashboard:** personalized greeting, quick analytics links,
+  recent match placeholders, and popular teams with clear sample-data labels.
 
 The current authentication flow is a UI prototype. It does not connect to an
 identity provider or store credentials; production authentication needs a

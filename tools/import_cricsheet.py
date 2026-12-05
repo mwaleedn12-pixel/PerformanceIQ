@@ -1,0 +1,170 @@
+"""Idempotently import a Cricsheet JSON zip into the PerformanceIQ Supabase project.
+
+Requires SUPABASE_URL and SUPABASE_SECRET_KEY environment variables. If the
+secret key is not present, it is requested interactively and is never echoed.
+The secret key is server-side only; do not add it to Flutter or Git.
+"""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
+import zipfile
+from collections import defaultdict
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+
+SOURCE_NAME = "Cricsheet"
+SOURCE_LICENSE = "Open Data Commons Attribution License (ODC-By 1.0)"
+SOURCE_URL = "https://cricsheet.org/matches/"
+BATCH_SIZE = 20
+
+
+def post_rows(base_url: str, secret: str, table: str, rows: list[dict[str, Any]]) -> None:
+    if not rows:
+        return
+    endpoint = f"{base_url.rstrip('/')}/rest/v1/{table}?on_conflict="
+    conflict_key = "match_id" if table == "cricket_matches" else "player_id"
+    request = urllib.request.Request(
+        endpoint + conflict_key,
+        data=json.dumps(rows, separators=(",", ":")).encode("utf-8"),
+        headers={
+            "apikey": secret,
+            "Content-Type": "application/json",
+            "Prefer": "resolution=merge-duplicates,return=minimal",
+        },
+        method="POST",
+    )
+    for attempt in range(6):
+        try:
+            with urllib.request.urlopen(request, timeout=90) as response:
+                if response.status not in (200, 201, 204):
+                    raise RuntimeError(f"Supabase returned HTTP {response.status} for {table}")
+                return
+        except urllib.error.HTTPError as error:
+            detail = error.read().decode("utf-8", errors="replace")
+            if error.code in (429, 500, 502, 503, 504) and attempt < 5:
+                time.sleep(2**attempt)
+                continue
+            raise RuntimeError(f"Supabase rejected {table} batch (HTTP {error.code}): {detail[:500]}") from error
+        except (urllib.error.URLError, TimeoutError) as error:
+            if attempt == 5:
+                raise RuntimeError(f"Could not reach Supabase while importing {table}: {error}") from error
+            time.sleep(2**attempt)
+
+
+def extract_match(match_id: int, info: dict[str, Any], full_data: dict[str, Any]) -> dict[str, Any]:
+    teams = info.get("teams") or []
+    event = info.get("event") or {}
+    outcome = info.get("outcome") or {}
+    dates = info.get("dates") or []
+    match_date = date.fromisoformat(str(dates[0])) if dates else None
+    return {
+        "match_id": match_id,
+        "match_date": match_date.isoformat() if match_date else None,
+        "gender": info.get("gender"),
+        "match_type": info.get("match_type") or "T20",
+        "season": str(info.get("season")) if info.get("season") is not None else None,
+        "event_name": event.get("name"),
+        "venue": info.get("venue"),
+        "city": info.get("city"),
+        "teams": teams,
+        "winner": outcome.get("winner"),
+        "outcome": outcome,
+        "full_data": full_data,
+        "source_name": SOURCE_NAME,
+        "source_license": SOURCE_LICENSE,
+    }
+
+
+def player_key(name: str, registered_ids: dict[str, str]) -> str:
+    if name in registered_ids:
+        return registered_ids[name]
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"cricsheet-person:{name.casefold()}"))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Import Cricsheet JSON matches into Supabase")
+    parser.add_argument("archive", type=Path, help="Path to the Cricsheet *_json.zip archive")
+    parser.add_argument("--limit", type=int, help="Import only the first N matches (for a small initial load)")
+    args = parser.parse_args()
+
+    base_url = os.environ.get("SUPABASE_URL", "https://xiytslnscinehqvczxux.supabase.co").strip()
+    secret = os.environ.get("SUPABASE_SECRET_KEY") or getpass.getpass("Supabase secret key (input hidden): ")
+    if not secret.strip():
+        print("A Supabase secret key is required.", file=sys.stderr)
+        return 2
+    if not args.archive.is_file():
+        print(f"Archive not found: {args.archive}", file=sys.stderr)
+        return 2
+
+    matches: list[dict[str, Any]] = []
+    people: dict[str, dict[str, Any]] = {}
+    with zipfile.ZipFile(args.archive) as archive:
+        entries = sorted((entry for entry in archive.infolist() if entry.filename.lower().endswith(".json")), key=lambda item: item.filename)
+        if args.limit is not None:
+            entries = entries[: max(0, args.limit)]
+        for entry in entries:
+            try:
+                match_data = json.loads(archive.read(entry).decode("utf-8"))
+                info = match_data.get("info") or {}
+                match_id = int(Path(entry.filename).stem)
+                matches.append(extract_match(match_id, info, match_data))
+
+                registered_ids = (info.get("registry") or {}).get("people") or {}
+                year = int(str((info.get("dates") or [""])[0])[:4]) if info.get("dates") else None
+                match_format = str(info.get("match_type") or "T20")
+                for team, names in (info.get("players") or {}).items():
+                    for name in names:
+                        identifier = player_key(name, registered_ids)
+                        row = people.setdefault(identifier, {
+                            "player_id": identifier,
+                            "name": name,
+                            "teams": set(),
+                            "formats": set(),
+                            "first_year": year,
+                            "last_year": year,
+                            "match_count": 0,
+                            "source_name": SOURCE_NAME,
+                            "source_license": SOURCE_LICENSE,
+                        })
+                        row["teams"].add(team)
+                        row["formats"].add(match_format)
+                        row["match_count"] += 1
+                        row["first_year"] = min(filter(None, [row["first_year"], year]), default=None)
+                        row["last_year"] = max(filter(None, [row["last_year"], year]), default=None)
+            except (ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
+                raise RuntimeError(f"Invalid Cricsheet file {entry.filename}: {error}") from error
+
+    if not matches:
+        print("No JSON matches were found in the archive.", file=sys.stderr)
+        return 2
+
+    print(f"Importing {len(matches):,} matches and {len(people):,} distinct player records from {args.archive.name}.")
+    player_rows = [
+        {**row, "teams": sorted(row["teams"]), "formats": sorted(row["formats"])}
+        for row in people.values()
+    ]
+    for offset in range(0, len(player_rows), BATCH_SIZE):
+        post_rows(base_url, secret, "cricket_players", player_rows[offset : offset + BATCH_SIZE])
+    print("Player directory imported.")
+
+    for offset in range(0, len(matches), BATCH_SIZE):
+        post_rows(base_url, secret, "cricket_matches", matches[offset : offset + BATCH_SIZE])
+        completed = min(offset + BATCH_SIZE, len(matches))
+        print(f"Matches imported: {completed:,}/{len(matches):,}")
+    print(f"Done. Source: {SOURCE_URL} · License: {SOURCE_LICENSE}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

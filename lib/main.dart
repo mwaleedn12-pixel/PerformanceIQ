@@ -1,6 +1,17 @@
-import 'package:flutter/material.dart';
+import 'dart:convert';
 
-void main() => runApp(const PerformanceIqApp());
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+
+import 'core/supabase_config.dart';
+
+bool supabaseAvailable = false;
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  supabaseAvailable = SupabaseConfig.isConfigured;
+  runApp(const PerformanceIqApp());
+}
 
 class PerformanceIqApp extends StatelessWidget {
   const PerformanceIqApp({super.key});
@@ -75,6 +86,11 @@ class _AuthScreenState extends State<AuthScreen> {
   String _playerFormat = 'All formats';
   String _playerPeriod = 'All time';
   bool _weeklyDigest = true;
+  bool _loadingPlayers = false;
+  String? _playerLoadError;
+  List<PlayerRecord>? _remotePlayers;
+  List<MatchRecord>? _remoteMatches;
+  List<PlayerRecord> get _directoryPlayers => _remotePlayers ?? samplePlayers;
   String _preferredFormat = 'T20';
   final Set<String> _favoritePlayers = {'Virat Kohli', 'Babar Azam'};
   final Set<String> _favoriteTeams = {'India', 'Pakistan'};
@@ -115,6 +131,7 @@ class _AuthScreenState extends State<AuthScreen> {
         _busy = false;
         _signedIn = _mode != AuthMode.recover;
       });
+      if (_signedIn && supabaseAvailable) _loadCricketData();
       final message = _mode == AuthMode.recover
           ? 'Recovery link requested for ${_emailController.text.trim()}'
           : _mode == AuthMode.createAccount
@@ -122,6 +139,60 @@ class _AuthScreenState extends State<AuthScreen> {
               : 'Signed in — welcome back';
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     });
+  }
+
+  Future<void> _loadCricketData() async {
+    setState(() {
+      _loadingPlayers = true;
+      _playerLoadError = null;
+    });
+    try {
+      final rows = <Map<String, dynamic>>[];
+      var start = 0;
+      while (true) {
+        final uri = Uri.parse('${SupabaseConfig.url}/rest/v1/cricket_players').replace(queryParameters: {
+          'select': 'player_id,name,teams,formats,first_year,last_year,match_count,country,role,batting_style,bowling_style',
+          'order': 'name.asc',
+          'limit': '1000',
+          'offset': '$start',
+        });
+        final response = await http.get(uri, headers: {
+          'apikey': SupabaseConfig.publishableKey,
+          'Accept': 'application/json',
+        });
+        if (response.statusCode != 200) {
+          throw StateError('Cricsheet player request returned ${response.statusCode}.');
+        }
+        final page = jsonDecode(response.body) as List<dynamic>;
+        rows.addAll(page.cast<Map<String, dynamic>>());
+        if (page.length < 1000) break;
+        start += 1000;
+      }
+      final matchResponse = await http.get(
+        Uri.parse('${SupabaseConfig.url}/rest/v1/cricket_matches').replace(queryParameters: {
+          'select': 'match_id,match_date,match_type,teams,season,venue,winner,event_name',
+          'order': 'match_date.desc',
+          'limit': '6',
+        }),
+        headers: {'apikey': SupabaseConfig.publishableKey, 'Accept': 'application/json'},
+      );
+      if (matchResponse.statusCode != 200) {
+        throw StateError('Recent match request returned ${matchResponse.statusCode}.');
+      }
+      final matchRows = (jsonDecode(matchResponse.body) as List<dynamic>).cast<Map<String, dynamic>>();
+      if (!mounted) return;
+      setState(() {
+        _remotePlayers = rows.map(PlayerRecord.fromSupabase).toList();
+        _remoteMatches = matchRows.map(MatchRecord.fromSupabase).toList();
+        _loadingPlayers = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _playerLoadError = error.toString();
+        _loadingPlayers = false;
+      });
+    }
   }
 
   Future<void> _editProfile() async {
@@ -324,16 +395,21 @@ class _AuthScreenState extends State<AuthScreen> {
         _quickLink('Match centre', 'Scores & scorecards', Icons.sports_cricket_rounded),
       ]),
       const SizedBox(height: 24),
-      const _SectionHeading('RECENT MATCHES'),
+      Row(children: [const Expanded(child: _SectionHeading('RECENT MATCHES')), if (_remoteMatches != null) Text('${_remoteMatches!.length} latest', style: const TextStyle(fontSize: 10, color: Color(0xFF718078)))]),
       const SizedBox(height: 11),
-      _matchRow('India', 'Australia', 'International match', Icons.sports_cricket_rounded),
-      const SizedBox(height: 9),
-      _matchRow('Pakistan', 'England', 'T20 match', Icons.sports_cricket_rounded),
+      if (_remoteMatches == null) ...[
+        _matchRow('India', 'Australia', 'International match', Icons.sports_cricket_rounded),
+        const SizedBox(height: 9),
+        _matchRow('Pakistan', 'England', 'T20 match', Icons.sports_cricket_rounded),
+      ] else if (_remoteMatches!.isEmpty)
+        const Text('No imported matches yet.', style: TextStyle(color: Color(0xFF718078), fontSize: 12))
+      else
+        ..._remoteMatches!.map((match) => Padding(padding: const EdgeInsets.only(bottom: 9), child: _matchDataRow(match))),
       const SizedBox(height: 24),
       Row(children: [const Expanded(child: _SectionHeading('POPULAR TEAMS')), TextButton(onPressed: () {}, child: const Text('Explore all'))]),
-      Wrap(spacing: 9, runSpacing: 8, children: ['India', 'Pakistan', 'Australia', 'England'].map((team) => ActionChip(avatar: const Icon(Icons.shield_outlined, size: 15, color: Color(0xFFB9F36A)), label: Text(team), side: const BorderSide(color: Color(0xFF29332F)), backgroundColor: const Color(0xFF121917), onPressed: () {})).toList()),
+      Wrap(spacing: 9, runSpacing: 8, children: (_remotePlayers == null ? ['India', 'Pakistan', 'Australia', 'England'] : _availableTeams.take(8).toList()).map((team) => ActionChip(avatar: const Icon(Icons.shield_outlined, size: 15, color: Color(0xFFB9F36A)), label: Text(team), side: const BorderSide(color: Color(0xFF29332F)), backgroundColor: const Color(0xFF121917), onPressed: () {})).toList()),
       const SizedBox(height: 19),
-      const Text('Dashboard modules are being connected step by step. Match and team entries shown here are sample placeholders.', style: TextStyle(color: Color(0xFF718078), fontSize: 11, height: 1.5)),
+      Text(_remotePlayers == null ? 'Dashboard modules are being connected step by step. Match and team entries shown here are sample placeholders.' : 'Source: Cricsheet · public T20 ball-by-ball dataset · ODC-By 1.0', style: const TextStyle(color: Color(0xFF718078), fontSize: 11, height: 1.5)),
     ]);
   }
 
@@ -351,19 +427,39 @@ class _AuthScreenState extends State<AuthScreen> {
         child: Row(children: [Icon(icon, color: const Color(0xFFB9F36A), size: 18), const SizedBox(width: 11), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('$home  ·  $away', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)), const SizedBox(height: 3), Text(format, style: const TextStyle(color: Color(0xFF718078), fontSize: 10))])), const Text('Sample', style: TextStyle(color: Color(0xFF718078), fontSize: 10))]),
       );
 
+  Widget _matchDataRow(MatchRecord match) {
+    final teams = match.teams.length >= 2 ? '${match.teams[0]}  ·  ${match.teams[1]}' : match.teams.join();
+    final contextLine = [match.matchType, match.eventName, match.matchDate].whereType<String>().join('  ·  ');
+    return Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12), decoration: BoxDecoration(color: const Color(0xFF121917), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF29332F))), child: Row(children: [const Icon(Icons.sports_cricket_rounded, color: Color(0xFFB9F36A), size: 18), const SizedBox(width: 11), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(teams, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)), const SizedBox(height: 3), Text(contextLine, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF718078), fontSize: 10))])), if (match.winner != null) Text('${match.winner} won', style: const TextStyle(color: Color(0xFF9AA69F), fontSize: 9))]));
+  }
+
   List<PlayerRecord> get _filteredPlayers {
     final query = _playerSearchController.text.trim().toLowerCase();
-    return samplePlayers.where((player) {
-      final searchMatch = query.isEmpty || [player.name, player.country, player.role, player.team, player.battingStyle, player.bowlingStyle].any((field) => field.toLowerCase().contains(query));
+    return _directoryPlayers.where((player) {
+      final searchMatch = query.isEmpty || [player.name, player.country, player.role, player.team, player.battingStyle, player.bowlingStyle].whereType<String>().any((field) => field.toLowerCase().contains(query));
       return searchMatch &&
           (_playerCountry == 'All countries' || player.country == _playerCountry) &&
           (_playerRole == 'All roles' || player.role == _playerRole) &&
           (_battingStyle == 'Any batting style' || player.battingStyle == _battingStyle) &&
           (_bowlingStyle == 'Any bowling style' || player.bowlingStyle == _bowlingStyle) &&
-          (_playerTeam == 'All teams' || player.team == _playerTeam) &&
+          (_playerTeam == 'All teams' || player.team.split(', ').contains(_playerTeam)) &&
           (_playerFormat == 'All formats' || player.formats.contains(_playerFormat)) &&
-          (_playerPeriod == 'All time' || player.period == _playerPeriod);
+          _matchesPlayerPeriod(player);
     }).toList();
+  }
+
+  bool _matchesPlayerPeriod(PlayerRecord player) {
+    if (_playerPeriod == 'All time') return true;
+    final sampleYear = int.tryParse(player.period.split('–').first);
+    final last = player.lastYear ?? sampleYear ?? 0;
+    final first = player.firstYear ?? sampleYear ?? last;
+    return switch (_playerPeriod) {
+      '2020–present' => last >= 2020,
+      '2015–2019' => first <= 2019 && last >= 2015,
+      '2010–2014' => first <= 2014 && last >= 2010,
+      'Before 2010' => first < 2010,
+      _ => true,
+    };
   }
 
   int get _activePlayerFilterCount => [
@@ -372,15 +468,23 @@ class _AuthScreenState extends State<AuthScreen> {
         _playerTeam != 'All teams', _playerFormat != 'All formats', _playerPeriod != 'All time',
       ].where((active) => active).length;
 
-  List<String> _playerValues(String Function(PlayerRecord) field, {String? exclude}) {
-    final values = samplePlayers.map(field).where((value) => value != exclude).toSet().toList()..sort();
+  List<String> _playerValues(String? Function(PlayerRecord) field, {String? exclude}) {
+    final values = _directoryPlayers.map(field).whereType<String>().where((value) => value != exclude).toSet().toList()..sort();
+    return values;
+  }
+
+  List<String> get _availableTeams => _sortedValues(_directoryPlayers.expand((player) => player.team.split(', ')));
+  List<String> get _availableFormats => _sortedValues(_directoryPlayers.expand((player) => player.formats));
+
+  List<String> _sortedValues(Iterable<String> input) {
+    final values = input.where((value) => value.isNotEmpty).toSet().toList()..sort();
     return values;
   }
 
   Widget _playerDirectory() {
     final players = _filteredPlayers;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [const Expanded(child: Text('Explore players', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -.8))), const _SampleBadge()]),
+      Row(children: [const Expanded(child: Text('Explore players', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -.8))), if (_remotePlayers == null) const _SampleBadge() else const _SourceBadge()]),
       const SizedBox(height: 6),
       const Text('Find a player by name, team, role, or playing style.', style: TextStyle(color: Color(0xFF9AA69F), height: 1.45)),
       const SizedBox(height: 19),
@@ -399,7 +503,9 @@ class _AuthScreenState extends State<AuthScreen> {
         if (_activePlayerFilterCount > 0) TextButton(onPressed: () => setState(() { _playerCountry = 'All countries'; _playerRole = 'All roles'; _battingStyle = 'Any batting style'; _bowlingStyle = 'Any bowling style'; _playerTeam = 'All teams'; _playerFormat = 'All formats'; _playerPeriod = 'All time'; }), child: const Text('Clear all')),
       ]),
       const SizedBox(height: 6),
-      Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9), decoration: BoxDecoration(color: const Color(0xFF151B18), borderRadius: BorderRadius.circular(10)), child: const Row(children: [Icon(Icons.info_outline_rounded, size: 15, color: Color(0xFF9AA69F)), SizedBox(width: 8), Expanded(child: Text('Illustrative sample directory · records are not live or verified', style: TextStyle(fontSize: 10, color: Color(0xFF9AA69F))))])),
+      if (_loadingPlayers) const LinearProgressIndicator(minHeight: 2, color: Color(0xFFB9F36A), backgroundColor: Color(0xFF202923)),
+      if (_playerLoadError != null) Padding(padding: const EdgeInsets.only(top: 8), child: Material(color: const Color(0xFF2A2016), borderRadius: BorderRadius.circular(10), child: ListTile(dense: true, leading: const Icon(Icons.cloud_off_rounded, color: Color(0xFFF1BD73)), title: const Text('Could not load Cricsheet data', style: TextStyle(fontSize: 12)), subtitle: const Text('Showing example entries instead.', style: TextStyle(fontSize: 10)), trailing: IconButton(tooltip: 'Retry', onPressed: supabaseAvailable ? _loadCricketData : null, icon: const Icon(Icons.refresh_rounded))))),
+      Container(width: double.infinity, margin: const EdgeInsets.only(top: 8), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9), decoration: BoxDecoration(color: const Color(0xFF151B18), borderRadius: BorderRadius.circular(10)), child: Row(children: [const Icon(Icons.info_outline_rounded, size: 15, color: Color(0xFF9AA69F)), const SizedBox(width: 8), Expanded(child: Text(_remotePlayers == null ? 'Illustrative sample directory · not live or verified' : 'Source: Cricsheet · ${_remotePlayers!.length} players · ODC-By 1.0', style: const TextStyle(fontSize: 10, color: Color(0xFF9AA69F))))])),
       const SizedBox(height: 12),
       if (players.isEmpty)
         Container(width: double.infinity, padding: const EdgeInsets.all(28), decoration: BoxDecoration(color: const Color(0xFF121917), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF29332F))), child: const Column(children: [Icon(Icons.search_off_rounded, size: 30, color: Color(0xFF718078)), SizedBox(height: 10), Text('No players match those filters', style: TextStyle(fontWeight: FontWeight.w700)), SizedBox(height: 5), Text('Try another name or clear a filter.', style: TextStyle(color: Color(0xFF9AA69F), fontSize: 12))]))
@@ -410,6 +516,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Widget _playerCard(PlayerRecord player) {
     final isFavorite = _favoritePlayers.contains(player.name);
+    final details = [player.role, player.country, player.team.isEmpty ? null : player.team].whereType<String>().toList();
     return Padding(padding: const EdgeInsets.only(bottom: 10), child: InkWell(
       borderRadius: BorderRadius.circular(16),
       onTap: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Player analytics are coming in FR-05.'))),
@@ -419,11 +526,12 @@ class _AuthScreenState extends State<AuthScreen> {
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(player.name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
-          Text('${player.role}  ·  ${player.country}  ·  ${player.team}', style: const TextStyle(fontSize: 10, color: Color(0xFF9AA69F))),
+          Text(details.isEmpty ? 'Player entry · profile details not in this source' : details.join('  ·  '), style: const TextStyle(fontSize: 10, color: Color(0xFF9AA69F))),
           const SizedBox(height: 8),
           Wrap(spacing: 6, runSpacing: 5, children: [
-            _playerTag(player.battingStyle),
-            if (player.bowlingStyle != '—') _playerTag(player.bowlingStyle),
+            if (player.formats.isNotEmpty) _playerTag(player.formats.join(' / ')),
+            if (player.battingStyle != null) _playerTag(player.battingStyle!),
+            if (player.bowlingStyle != null && player.bowlingStyle != '—') _playerTag(player.bowlingStyle!),
           ]),
         ])),
         IconButton(tooltip: isFavorite ? 'Remove favorite' : 'Add favorite', onPressed: () => setState(() { isFavorite ? _favoritePlayers.remove(player.name) : _favoritePlayers.add(player.name); }), icon: Icon(isFavorite ? Icons.star_rounded : Icons.star_outline_rounded, color: isFavorite ? const Color(0xFFB9F36A) : const Color(0xFF718078))),
@@ -453,13 +561,13 @@ class _AuthScreenState extends State<AuthScreen> {
           const SizedBox(height: 20), const Text('Filter players', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
           const SizedBox(height: 5), const Text('Narrow the sample directory by player and data context.', style: TextStyle(fontSize: 12, color: Color(0xFF9AA69F))),
           const SizedBox(height: 17),
-          _filterDropdown('Country', country, ['All countries', ..._playerValues((p) => p.country)], (v) => updateSheet(() => country = v)),
-          _filterDropdown('Role', role, ['All roles', ..._playerValues((p) => p.role)], (v) => updateSheet(() => role = v)),
-          _filterDropdown('Batting style', batting, ['Any batting style', ..._playerValues((p) => p.battingStyle)], (v) => updateSheet(() => batting = v)),
-          _filterDropdown('Bowling style', bowling, ['Any bowling style', ..._playerValues((p) => p.bowlingStyle, exclude: '—')], (v) => updateSheet(() => bowling = v)),
-          _filterDropdown('Team', team, ['All teams', ..._playerValues((p) => p.team)], (v) => updateSheet(() => team = v)),
-          _filterDropdown('Format', format, ['All formats', 'T20', 'ODI', 'Test'], (v) => updateSheet(() => format = v)),
-          _filterDropdown('Data period', period, ['All time', ..._playerValues((p) => p.period)], (v) => updateSheet(() => period = v)),
+          if (_playerValues((p) => p.country).isNotEmpty) _filterDropdown('Country', country, ['All countries', ..._playerValues((p) => p.country)], (v) => updateSheet(() => country = v)),
+          if (_playerValues((p) => p.role).isNotEmpty) _filterDropdown('Role', role, ['All roles', ..._playerValues((p) => p.role)], (v) => updateSheet(() => role = v)),
+          if (_playerValues((p) => p.battingStyle).isNotEmpty) _filterDropdown('Batting style', batting, ['Any batting style', ..._playerValues((p) => p.battingStyle)], (v) => updateSheet(() => batting = v)),
+          if (_playerValues((p) => p.bowlingStyle, exclude: '—').isNotEmpty) _filterDropdown('Bowling style', bowling, ['Any bowling style', ..._playerValues((p) => p.bowlingStyle, exclude: '—')], (v) => updateSheet(() => bowling = v)),
+          _filterDropdown('Team', team, ['All teams', ..._availableTeams], (v) => updateSheet(() => team = v)),
+          _filterDropdown('Format', format, ['All formats', ..._availableFormats], (v) => updateSheet(() => format = v)),
+          _filterDropdown('Data period', period, ['All time', '2020–present', '2015–2019', '2010–2014', 'Before 2010'], (v) => updateSheet(() => period = v)),
           const SizedBox(height: 12),
           Row(children: [Expanded(child: OutlinedButton(onPressed: () { setState(() { _playerCountry = 'All countries'; _playerRole = 'All roles'; _battingStyle = 'Any batting style'; _bowlingStyle = 'Any bowling style'; _playerTeam = 'All teams'; _playerFormat = 'All formats'; _playerPeriod = 'All time'; }); Navigator.pop(context); }, child: const Text('Reset'))), const SizedBox(width: 10), Expanded(child: FilledButton(onPressed: () { setState(() { _playerCountry = country; _playerRole = role; _battingStyle = batting; _bowlingStyle = bowling; _playerTeam = team; _playerFormat = format; _playerPeriod = period; }); Navigator.pop(context); }, child: const Text('Show players')))]),
         ])),
@@ -591,8 +699,20 @@ class _SampleBadge extends StatelessWidget {
       );
 }
 
+class _SourceBadge extends StatelessWidget {
+  const _SourceBadge();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(color: const Color(0xFF172119), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFF354831))),
+        child: const Text('CRICSHEET', style: TextStyle(color: Color(0xFFB9F36A), fontSize: 8, fontWeight: FontWeight.w800, letterSpacing: .8)),
+      );
+}
+
 class PlayerRecord {
   const PlayerRecord({
+    this.playerId,
     required this.name,
     required this.country,
     required this.role,
@@ -601,18 +721,78 @@ class PlayerRecord {
     required this.team,
     required this.formats,
     required this.period,
+    this.firstYear,
+    this.lastYear,
+    this.matchCount,
   });
 
+  final String? playerId;
   final String name;
-  final String country;
-  final String role;
-  final String battingStyle;
-  final String bowlingStyle;
+  final String? country;
+  final String? role;
+  final String? battingStyle;
+  final String? bowlingStyle;
   final String team;
   final List<String> formats;
   final String period;
+  final int? firstYear;
+  final int? lastYear;
+  final int? matchCount;
+
+  factory PlayerRecord.fromSupabase(Map<String, dynamic> row) {
+    final firstYear = row['first_year'] as int?;
+    final lastYear = row['last_year'] as int?;
+    final teams = List<String>.from(row['teams'] ?? const <String>[]);
+    return PlayerRecord(
+      playerId: row['player_id']?.toString(),
+      name: row['name'] as String? ?? 'Unknown player',
+      country: row['country'] as String?,
+      role: row['role'] as String?,
+      battingStyle: row['batting_style'] as String?,
+      bowlingStyle: row['bowling_style'] as String?,
+      team: teams.join(', '),
+      formats: List<String>.from(row['formats'] ?? const <String>[]),
+      period: firstYear == null ? 'Unknown' : '$firstYear–${lastYear ?? firstYear}',
+      firstYear: firstYear,
+      lastYear: lastYear,
+      matchCount: row['match_count'] as int?,
+    );
+  }
 
   String get initials => name.split(' ').take(2).map((part) => part.isEmpty ? '' : part[0]).join().toUpperCase();
+}
+
+class MatchRecord {
+  const MatchRecord({
+    required this.matchId,
+    required this.matchDate,
+    required this.matchType,
+    required this.teams,
+    required this.season,
+    required this.venue,
+    required this.winner,
+    required this.eventName,
+  });
+
+  final int matchId;
+  final String? matchDate;
+  final String? matchType;
+  final List<String> teams;
+  final String? season;
+  final String? venue;
+  final String? winner;
+  final String? eventName;
+
+  factory MatchRecord.fromSupabase(Map<String, dynamic> row) => MatchRecord(
+        matchId: row['match_id'] as int,
+        matchDate: row['match_date'] as String?,
+        matchType: row['match_type'] as String?,
+        teams: List<String>.from(row['teams'] ?? const <String>[]),
+        season: row['season'] as String?,
+        venue: row['venue'] as String?,
+        winner: row['winner'] as String?,
+        eventName: row['event_name'] as String?,
+      );
 }
 
 const samplePlayers = <PlayerRecord>[

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import 'core/supabase_config.dart';
+import 'models/player_record.dart';
+import 'player_profile_screen.dart';
 
 bool supabaseAvailable = false;
 
@@ -222,6 +224,12 @@ class _AuthScreenState extends State<AuthScreen> {
     }
     name.dispose();
     email.dispose();
+  }
+
+  void _openPlayerProfile(PlayerRecord player) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => PlayerProfileScreen(player: player),
+    ));
   }
 
   String? _validateEmail(String? value) {
@@ -519,7 +527,7 @@ class _AuthScreenState extends State<AuthScreen> {
     final details = [player.role, player.country, player.team.isEmpty ? null : player.team].whereType<String>().toList();
     return Padding(padding: const EdgeInsets.only(bottom: 10), child: InkWell(
       borderRadius: BorderRadius.circular(16),
-      onTap: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Player analytics are coming in FR-05.'))),
+      onTap: () => _openPlayerProfile(player),
       child: Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFF121917), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF29332F))), child: Row(children: [
         CircleAvatar(radius: 23, backgroundColor: const Color(0xFF263525), child: Text(player.initials, style: const TextStyle(color: Color(0xFFB9F36A), fontWeight: FontWeight.w800, fontSize: 13))),
         const SizedBox(width: 12),
@@ -708,58 +716,6 @@ class _SourceBadge extends StatelessWidget {
         decoration: BoxDecoration(color: const Color(0xFF172119), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFF354831))),
         child: const Text('CRICSHEET', style: TextStyle(color: Color(0xFFB9F36A), fontSize: 8, fontWeight: FontWeight.w800, letterSpacing: .8)),
       );
-}
-
-class PlayerRecord {
-  const PlayerRecord({
-    this.playerId,
-    required this.name,
-    required this.country,
-    required this.role,
-    required this.battingStyle,
-    required this.bowlingStyle,
-    required this.team,
-    required this.formats,
-    required this.period,
-    this.firstYear,
-    this.lastYear,
-    this.matchCount,
-  });
-
-  final String? playerId;
-  final String name;
-  final String? country;
-  final String? role;
-  final String? battingStyle;
-  final String? bowlingStyle;
-  final String team;
-  final List<String> formats;
-  final String period;
-  final int? firstYear;
-  final int? lastYear;
-  final int? matchCount;
-
-  factory PlayerRecord.fromSupabase(Map<String, dynamic> row) {
-    final firstYear = row['first_year'] as int?;
-    final lastYear = row['last_year'] as int?;
-    final teams = List<String>.from(row['teams'] ?? const <String>[]);
-    return PlayerRecord(
-      playerId: row['player_id']?.toString(),
-      name: row['name'] as String? ?? 'Unknown player',
-      country: row['country'] as String?,
-      role: row['role'] as String?,
-      battingStyle: row['batting_style'] as String?,
-      bowlingStyle: row['bowling_style'] as String?,
-      team: teams.join(', '),
-      formats: List<String>.from(row['formats'] ?? const <String>[]),
-      period: firstYear == null ? 'Unknown' : '$firstYear–${lastYear ?? firstYear}',
-      firstYear: firstYear,
-      lastYear: lastYear,
-      matchCount: row['match_count'] as int?,
-    );
-  }
-
-  String get initials => name.split(' ').take(2).map((part) => part.isEmpty ? '' : part[0]).join().toUpperCase();
 }
 
 class MatchRecord {

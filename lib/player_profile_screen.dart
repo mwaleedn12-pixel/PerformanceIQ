@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -436,6 +438,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   Widget _recentFormCard(PlayerFormatStats stats) {
     final recent = stats.recentPerformances.take(_formWindow).toList();
     final trend = _formTrend(recent);
+    final consistency = _consistencyIndex(recent);
     final batted = recent.where((match) => match.batted).toList();
     final averageRuns = batted.isEmpty
         ? '—'
@@ -531,6 +534,8 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
               ),
             ],
           ),
+          const SizedBox(height: 12),
+          _consistencyCard(consistency),
           const SizedBox(height: 14),
           if (recent.isEmpty)
             const Text(
@@ -612,6 +617,75 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
       ),
     ],
   );
+
+  Widget _consistencyCard(_ConsistencyIndex? result) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: const Color(0xFF171F1B),
+      borderRadius: BorderRadius.circular(13),
+      border: Border.all(color: _line),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Expanded(child: _Eyebrow('CONSISTENCY INDEX')),
+            Text(
+              result == null ? '—' : '${result.score.round()} / 100',
+              style: const TextStyle(
+                color: _lime,
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(5),
+          child: LinearProgressIndicator(
+            value: result?.scoreFraction ?? 0,
+            minHeight: 6,
+            backgroundColor: const Color(0xFF29332F),
+            valueColor: const AlwaysStoppedAnimation<Color>(_lime),
+          ),
+        ),
+        const SizedBox(height: 7),
+        Text(
+          result == null
+              ? 'Need 3 batting appearances with a positive average in this window.'
+              : 'Last ${result.sampleSize} batting appearances · DNB excluded, ducks included; match innings are combined.',
+          style: const TextStyle(color: _muted, fontSize: 9, height: 1.35),
+        ),
+        const SizedBox(height: 3),
+        const Text(
+          'Formula: 100 ÷ (1 + population SD ÷ mean runs). Higher means less score variation; small samples are less reliable.',
+          style: TextStyle(color: Color(0xFF718078), fontSize: 9, height: 1.35),
+        ),
+      ],
+    ),
+  );
+
+  _ConsistencyIndex? _consistencyIndex(List<PlayerMatchPerformance> matches) {
+    final scores = matches
+        .where((match) => match.batted)
+        .map((match) => match.runs.toDouble())
+        .toList();
+    if (scores.length < 3) return null;
+    final mean = scores.reduce((total, score) => total + score) / scores.length;
+    if (mean <= 0) return null;
+    final variance =
+        scores.fold<double>(
+          0,
+          (total, score) => total + math.pow(score - mean, 2),
+        ) /
+        scores.length;
+    final coefficientOfVariation = math.sqrt(variance) / mean;
+    final score = (100 / (1 + coefficientOfVariation)).clamp(0, 100).toDouble();
+    return _ConsistencyIndex(score: score, sampleSize: scores.length);
+  }
 
   _FormTrend _formTrend(List<PlayerMatchPerformance> matches) {
     final split = (matches.length / 2).ceil();
@@ -1061,6 +1135,15 @@ class _FormTrend {
   final String label;
   final IconData icon;
   final Color color;
+}
+
+class _ConsistencyIndex {
+  const _ConsistencyIndex({required this.score, required this.sampleSize});
+
+  final double score;
+  final int sampleSize;
+
+  double get scoreFraction => score / 100;
 }
 
 class _Metric {

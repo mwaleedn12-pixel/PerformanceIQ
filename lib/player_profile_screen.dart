@@ -261,7 +261,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                       Icons.back_hand_outlined,
                     ),
                     _Metric(
-                      'Run outs',
+                      'Run-out involvements',
                       '${stats.runOuts}',
                       Icons.directions_run_rounded,
                     ),
@@ -270,11 +270,21 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                       '${stats.stumpings}',
                       Icons.sports_cricket_outlined,
                     ),
+                    _Metric(
+                      'Total involvements',
+                      '${stats.fieldingInvolvements}',
+                      Icons.military_tech_outlined,
+                    ),
+                    _Metric(
+                      'Per match',
+                      stats.fieldingRate,
+                      Icons.insights_outlined,
+                    ),
                   ]),
                 ],
                 const SizedBox(height: 18),
                 const Text(
-                  'Calculated from available Cricsheet ball-by-ball records. Best figures show wickets/runs in one innings; dot balls count legal deliveries with zero total runs. Career totals cover this dataset, so missing coverage can affect the figures.',
+                  'Calculated from available Cricsheet ball-by-ball records. Run-out involvements count each fielder listed; fielding rate divides involvements by listed matches. Best figures show wickets/runs in one innings; dot balls count legal deliveries with zero total runs. Missing source coverage can affect these figures.',
                   style: TextStyle(
                     color: Color(0xFF718078),
                     fontSize: 11,
@@ -600,6 +610,9 @@ class PlayerFormatStats {
   int stumpings = 0;
 
   int get matches => matchIds.length;
+  int get fieldingInvolvements => catches + runOuts + stumpings;
+  String get fieldingRate =>
+      matches == 0 ? '—' : (fieldingInvolvements / matches).toStringAsFixed(2);
   String get battingAverage =>
       dismissals == 0 ? '—' : (runs / dismissals).toStringAsFixed(2);
   String get battingStrikeRate =>

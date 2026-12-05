@@ -234,7 +234,23 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                       '${stats.runsConceded}',
                       Icons.south_east_rounded,
                     ),
+                    _Metric(
+                      'Best figures',
+                      stats.bestFigures,
+                      Icons.workspace_premium_outlined,
+                    ),
+                    _Metric(
+                      'Dot balls',
+                      '${stats.dotBalls}',
+                      Icons.circle_outlined,
+                    ),
                   ]),
+                  if (stats.wicketTypes.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    const _Eyebrow('BOWLER-CREDITED WICKET TYPES'),
+                    const SizedBox(height: 9),
+                    _wicketTypeCard(stats),
+                  ],
                   const SizedBox(height: 19),
                   const _Eyebrow('FIELDING'),
                   const SizedBox(height: 10),
@@ -258,7 +274,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                 ],
                 const SizedBox(height: 18),
                 const Text(
-                  'Calculated from available Cricsheet ball-by-ball records. Career totals cover matches present in this imported dataset; missing coverage can affect the figures.',
+                  'Calculated from available Cricsheet ball-by-ball records. Best figures show wickets/runs in one innings; dot balls count legal deliveries with zero total runs. Career totals cover this dataset, so missing coverage can affect the figures.',
                   style: TextStyle(
                     color: Color(0xFF718078),
                     fontSize: 11,
@@ -495,6 +511,43 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     ),
   );
 
+  Widget _wicketTypeCard(PlayerFormatStats stats) {
+    final wicketTypes = stats.wicketTypes.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: _panel,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: _line),
+      ),
+      child: Wrap(
+        spacing: 7,
+        runSpacing: 7,
+        children: wicketTypes
+            .map(
+              (entry) => Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1A211E),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Text(
+                  '${entry.key}  ${entry.value}',
+                  style: const TextStyle(
+                    color: _muted,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            )
+            .toList(),
+      ),
+    );
+  }
+
   Widget _emptyStats() => Container(
     width: double.infinity,
     padding: const EdgeInsets.all(22),
@@ -536,8 +589,12 @@ class PlayerFormatStats {
   int highestScore = 0;
   bool highestNotOut = false;
   int bowlingBalls = 0;
+  int dotBalls = 0;
   int runsConceded = 0;
   int wickets = 0;
+  int bestBowlingWickets = 0;
+  int? bestBowlingRuns;
+  final Map<String, int> wicketTypes = {};
   int catches = 0;
   int runOuts = 0;
   int stumpings = 0;
@@ -555,6 +612,8 @@ class PlayerFormatStats {
   String get bowlingStrikeRate =>
       wickets == 0 ? '—' : (bowlingBalls / wickets).toStringAsFixed(2);
   String get overs => '${bowlingBalls ~/ 6}.${bowlingBalls % 6}';
+  String get bestFigures =>
+      bestBowlingRuns == null ? '—' : '$bestBowlingWickets/$bestBowlingRuns';
 
   void _addMatch(Map<String, dynamic> fullData, String name) {
     final innings = fullData['innings'];
@@ -566,6 +625,9 @@ class PlayerFormatStats {
       var appearedAtBat = false;
       var dismissedInInnings = false;
       var inningRuns = 0;
+      var bowlerInningsRuns = 0;
+      var bowlerInningsWickets = 0;
+      var bowledInInnings = false;
       for (final over in overs) {
         if (over is! Map<String, dynamic> || over['deliveries'] is! List) {
           continue;
@@ -593,13 +655,17 @@ class PlayerFormatStats {
             if (batterRuns == 6) sixes++;
           }
           if (bowler == name) {
+            bowledInInnings = true;
             if (!illegalBall) bowlingBalls++;
+            final totalRuns = (runs['total'] as num?)?.toInt() ?? 0;
+            if (!illegalBall && totalRuns == 0) dotBalls++;
             final bowlerPenalty =
                 ((extras['byes'] as num?)?.toInt() ?? 0) +
                 ((extras['legbyes'] as num?)?.toInt() ?? 0) +
                 ((extras['penalty'] as num?)?.toInt() ?? 0);
-            runsConceded +=
-                ((runs['total'] as num?)?.toInt() ?? 0) - bowlerPenalty;
+            final conceded = totalRuns - bowlerPenalty;
+            runsConceded += conceded;
+            bowlerInningsRuns += conceded;
           }
 
           final wicketsInDelivery = delivery['wickets'];
@@ -611,7 +677,16 @@ class PlayerFormatStats {
             if (playerOut == name) {
               dismissedInInnings = true;
             }
-            if (bowler == name && !_isBowlerUncredited(kind)) wickets++;
+            if (bowler == name && !_isBowlerUncredited(kind)) {
+              wickets++;
+              bowlerInningsWickets++;
+              final wicketType = _displayWicketType(kind);
+              wicketTypes.update(
+                wicketType,
+                (count) => count + 1,
+                ifAbsent: () => 1,
+              );
+            }
             final fielders = wicket['fielders'];
             final creditedFielders = fielders is List
                 ? fielders
@@ -627,6 +702,17 @@ class PlayerFormatStats {
             if (kind == 'stumped') stumpings++;
             if (kind == 'run out') runOuts++;
           }
+        }
+      }
+      if (bowledInInnings) {
+        final isBetter =
+            bestBowlingRuns == null ||
+            bowlerInningsWickets > bestBowlingWickets ||
+            (bowlerInningsWickets == bestBowlingWickets &&
+                bowlerInningsRuns < bestBowlingRuns!);
+        if (isBetter) {
+          bestBowlingWickets = bowlerInningsWickets;
+          bestBowlingRuns = bowlerInningsRuns;
         }
       }
       if (!appearedAtBat) continue;
@@ -657,6 +743,19 @@ class PlayerFormatStats {
     'retired out',
     'obstructing the field',
   }.contains(kind);
+
+  String _displayWicketType(String kind) => switch (kind) {
+    'bowled' => 'Bowled',
+    'caught' => 'Caught',
+    'caught and bowled' => 'Caught & bowled',
+    'lbw' => 'LBW',
+    'stumped' => 'Stumped',
+    'hit wicket' => 'Hit wicket',
+    'hit the ball twice' => 'Hit ball twice',
+    'handled the ball' => 'Handled ball',
+    'obstructing the field' => 'Obstructing field',
+    _ => kind.isEmpty ? 'Other' : kind,
+  };
 }
 
 class _Metric {

@@ -61,11 +61,19 @@ class _AuthScreenState extends State<AuthScreen> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _playerSearchController = TextEditingController();
   AuthMode _mode = AuthMode.signIn;
   bool _obscurePassword = true;
   bool _busy = false;
   bool _signedIn = false;
   int _selectedSection = 0;
+  String _playerCountry = 'All countries';
+  String _playerRole = 'All roles';
+  String _battingStyle = 'Any batting style';
+  String _bowlingStyle = 'Any bowling style';
+  String _playerTeam = 'All teams';
+  String _playerFormat = 'All formats';
+  String _playerPeriod = 'All time';
   bool _weeklyDigest = true;
   String _preferredFormat = 'T20';
   final Set<String> _favoritePlayers = {'Virat Kohli', 'Babar Azam'};
@@ -76,6 +84,7 @@ class _AuthScreenState extends State<AuthScreen> {
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _playerSearchController.dispose();
     super.dispose();
   }
 
@@ -250,7 +259,7 @@ class _AuthScreenState extends State<AuthScreen> {
           const SizedBox(width: 4), const Text('IQ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Color(0xFFB9F36A), letterSpacing: 1.5)),
           const Spacer(),
           PopupMenuButton<String>(tooltip: 'Account menu', onSelected: (value) {
-            if (value == 'profile') setState(() => _selectedSection = 1);
+            if (value == 'profile') setState(() => _selectedSection = 2);
             if (value == 'signout') setState(() { _signedIn = false; _selectedSection = 0; });
           }, itemBuilder: (context) => const [PopupMenuItem(value: 'profile', child: Text('Profile & settings')), PopupMenuItem(value: 'signout', child: Text('Sign out'))], child: CircleAvatar(backgroundColor: const Color(0xFF263525), child: Text((_nameController.text.trim().isEmpty ? 'P' : _nameController.text.trim()[0]).toUpperCase(), style: const TextStyle(color: Color(0xFFB9F36A), fontWeight: FontWeight.w800)))),
         ]),
@@ -260,11 +269,12 @@ class _AuthScreenState extends State<AuthScreen> {
           decoration: BoxDecoration(color: const Color(0xFF121917), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF29332F))),
           child: Row(children: [
             _navButton('Home', Icons.home_rounded, 0),
-            _navButton('Profile', Icons.person_outline_rounded, 1),
+            _navButton('Explore', Icons.search_rounded, 1),
+            _navButton('Profile', Icons.person_outline_rounded, 2),
           ]),
         ),
         const SizedBox(height: 26),
-        if (_selectedSection == 0) _homeDashboard() else _profilePanel(),
+        if (_selectedSection == 0) _homeDashboard() else if (_selectedSection == 1) _playerDirectory() else _profilePanel(),
       ]);
 
   Widget _navButton(String label, IconData icon, int index) => Expanded(child: Padding(
@@ -340,6 +350,124 @@ class _AuthScreenState extends State<AuthScreen> {
         decoration: BoxDecoration(color: const Color(0xFF121917), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF29332F))),
         child: Row(children: [Icon(icon, color: const Color(0xFFB9F36A), size: 18), const SizedBox(width: 11), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('$home  ·  $away', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)), const SizedBox(height: 3), Text(format, style: const TextStyle(color: Color(0xFF718078), fontSize: 10))])), const Text('Sample', style: TextStyle(color: Color(0xFF718078), fontSize: 10))]),
       );
+
+  List<PlayerRecord> get _filteredPlayers {
+    final query = _playerSearchController.text.trim().toLowerCase();
+    return samplePlayers.where((player) {
+      final searchMatch = query.isEmpty || [player.name, player.country, player.role, player.team, player.battingStyle, player.bowlingStyle].any((field) => field.toLowerCase().contains(query));
+      return searchMatch &&
+          (_playerCountry == 'All countries' || player.country == _playerCountry) &&
+          (_playerRole == 'All roles' || player.role == _playerRole) &&
+          (_battingStyle == 'Any batting style' || player.battingStyle == _battingStyle) &&
+          (_bowlingStyle == 'Any bowling style' || player.bowlingStyle == _bowlingStyle) &&
+          (_playerTeam == 'All teams' || player.team == _playerTeam) &&
+          (_playerFormat == 'All formats' || player.formats.contains(_playerFormat)) &&
+          (_playerPeriod == 'All time' || player.period == _playerPeriod);
+    }).toList();
+  }
+
+  int get _activePlayerFilterCount => [
+        _playerCountry != 'All countries', _playerRole != 'All roles',
+        _battingStyle != 'Any batting style', _bowlingStyle != 'Any bowling style',
+        _playerTeam != 'All teams', _playerFormat != 'All formats', _playerPeriod != 'All time',
+      ].where((active) => active).length;
+
+  List<String> _playerValues(String Function(PlayerRecord) field, {String? exclude}) {
+    final values = samplePlayers.map(field).where((value) => value != exclude).toSet().toList()..sort();
+    return values;
+  }
+
+  Widget _playerDirectory() {
+    final players = _filteredPlayers;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [const Expanded(child: Text('Explore players', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -.8))), const _SampleBadge()]),
+      const SizedBox(height: 6),
+      const Text('Find a player by name, team, role, or playing style.', style: TextStyle(color: Color(0xFF9AA69F), height: 1.45)),
+      const SizedBox(height: 19),
+      TextField(
+        controller: _playerSearchController,
+        onChanged: (_) => setState(() {}),
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(hintText: 'Search players and teams', prefixIcon: const Icon(Icons.search_rounded), suffixIcon: _playerSearchController.text.isEmpty ? null : IconButton(onPressed: () { _playerSearchController.clear(); setState(() {}); }, icon: const Icon(Icons.close_rounded))),
+      ),
+      const SizedBox(height: 11),
+      Row(children: [
+        OutlinedButton.icon(onPressed: _showPlayerFilters, icon: const Icon(Icons.tune_rounded, size: 17), label: Text(_activePlayerFilterCount == 0 ? 'Filters' : 'Filters · $_activePlayerFilterCount')),
+        const SizedBox(width: 10),
+        Text('${players.length} players', style: const TextStyle(color: Color(0xFF9AA69F), fontSize: 12)),
+        const Spacer(),
+        if (_activePlayerFilterCount > 0) TextButton(onPressed: () => setState(() { _playerCountry = 'All countries'; _playerRole = 'All roles'; _battingStyle = 'Any batting style'; _bowlingStyle = 'Any bowling style'; _playerTeam = 'All teams'; _playerFormat = 'All formats'; _playerPeriod = 'All time'; }), child: const Text('Clear all')),
+      ]),
+      const SizedBox(height: 6),
+      Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9), decoration: BoxDecoration(color: const Color(0xFF151B18), borderRadius: BorderRadius.circular(10)), child: const Row(children: [Icon(Icons.info_outline_rounded, size: 15, color: Color(0xFF9AA69F)), SizedBox(width: 8), Expanded(child: Text('Illustrative sample directory · records are not live or verified', style: TextStyle(fontSize: 10, color: Color(0xFF9AA69F))))])),
+      const SizedBox(height: 12),
+      if (players.isEmpty)
+        Container(width: double.infinity, padding: const EdgeInsets.all(28), decoration: BoxDecoration(color: const Color(0xFF121917), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF29332F))), child: const Column(children: [Icon(Icons.search_off_rounded, size: 30, color: Color(0xFF718078)), SizedBox(height: 10), Text('No players match those filters', style: TextStyle(fontWeight: FontWeight.w700)), SizedBox(height: 5), Text('Try another name or clear a filter.', style: TextStyle(color: Color(0xFF9AA69F), fontSize: 12))]))
+      else
+        ...players.map(_playerCard),
+    ]);
+  }
+
+  Widget _playerCard(PlayerRecord player) {
+    final isFavorite = _favoritePlayers.contains(player.name);
+    return Padding(padding: const EdgeInsets.only(bottom: 10), child: InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Player analytics are coming in FR-05.'))),
+      child: Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFF121917), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF29332F))), child: Row(children: [
+        CircleAvatar(radius: 23, backgroundColor: const Color(0xFF263525), child: Text(player.initials, style: const TextStyle(color: Color(0xFFB9F36A), fontWeight: FontWeight.w800, fontSize: 13))),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(player.name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Text('${player.role}  ·  ${player.country}  ·  ${player.team}', style: const TextStyle(fontSize: 10, color: Color(0xFF9AA69F))),
+          const SizedBox(height: 8),
+          Wrap(spacing: 6, runSpacing: 5, children: [
+            _playerTag(player.battingStyle),
+            if (player.bowlingStyle != '—') _playerTag(player.bowlingStyle),
+          ]),
+        ])),
+        IconButton(tooltip: isFavorite ? 'Remove favorite' : 'Add favorite', onPressed: () => setState(() { isFavorite ? _favoritePlayers.remove(player.name) : _favoritePlayers.add(player.name); }), icon: Icon(isFavorite ? Icons.star_rounded : Icons.star_outline_rounded, color: isFavorite ? const Color(0xFFB9F36A) : const Color(0xFF718078))),
+      ])),
+    ));
+  }
+
+  Widget _playerTag(String label) => Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4), decoration: BoxDecoration(color: const Color(0xFF1A211E), borderRadius: BorderRadius.circular(6)), child: Text(label, style: const TextStyle(fontSize: 9, color: Color(0xFF9AA69F))));
+
+  Future<void> _showPlayerFilters() async {
+    var country = _playerCountry;
+    var role = _playerRole;
+    var batting = _battingStyle;
+    var bowling = _bowlingStyle;
+    var team = _playerTeam;
+    var format = _playerFormat;
+    var period = _playerPeriod;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF101613),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (context) => StatefulBuilder(builder: (context, updateSheet) => SafeArea(child: Padding(
+        padding: EdgeInsets.fromLTRB(22, 12, 22, MediaQuery.viewInsetsOf(context).bottom + 18),
+        child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Center(child: Container(width: 36, height: 4, decoration: BoxDecoration(color: const Color(0xFF465149), borderRadius: BorderRadius.circular(3)))),
+          const SizedBox(height: 20), const Text('Filter players', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 5), const Text('Narrow the sample directory by player and data context.', style: TextStyle(fontSize: 12, color: Color(0xFF9AA69F))),
+          const SizedBox(height: 17),
+          _filterDropdown('Country', country, ['All countries', ..._playerValues((p) => p.country)], (v) => updateSheet(() => country = v)),
+          _filterDropdown('Role', role, ['All roles', ..._playerValues((p) => p.role)], (v) => updateSheet(() => role = v)),
+          _filterDropdown('Batting style', batting, ['Any batting style', ..._playerValues((p) => p.battingStyle)], (v) => updateSheet(() => batting = v)),
+          _filterDropdown('Bowling style', bowling, ['Any bowling style', ..._playerValues((p) => p.bowlingStyle, exclude: '—')], (v) => updateSheet(() => bowling = v)),
+          _filterDropdown('Team', team, ['All teams', ..._playerValues((p) => p.team)], (v) => updateSheet(() => team = v)),
+          _filterDropdown('Format', format, ['All formats', 'T20', 'ODI', 'Test'], (v) => updateSheet(() => format = v)),
+          _filterDropdown('Data period', period, ['All time', ..._playerValues((p) => p.period)], (v) => updateSheet(() => period = v)),
+          const SizedBox(height: 12),
+          Row(children: [Expanded(child: OutlinedButton(onPressed: () { setState(() { _playerCountry = 'All countries'; _playerRole = 'All roles'; _battingStyle = 'Any batting style'; _bowlingStyle = 'Any bowling style'; _playerTeam = 'All teams'; _playerFormat = 'All formats'; _playerPeriod = 'All time'; }); Navigator.pop(context); }, child: const Text('Reset'))), const SizedBox(width: 10), Expanded(child: FilledButton(onPressed: () { setState(() { _playerCountry = country; _playerRole = role; _battingStyle = batting; _bowlingStyle = bowling; _playerTeam = team; _playerFormat = format; _playerPeriod = period; }); Navigator.pop(context); }, child: const Text('Show players')))]),
+        ])),
+      ))),
+    );
+  }
+
+  Widget _filterDropdown(String label, String value, List<String> choices, ValueChanged<String> onChanged) => Padding(padding: const EdgeInsets.only(bottom: 8), child: DropdownButtonFormField<String>(value: value, isExpanded: true, decoration: InputDecoration(labelText: label, contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12)), items: choices.map((choice) => DropdownMenuItem(value: choice, child: Text(choice, overflow: TextOverflow.ellipsis))).toList(), onChanged: (next) { if (next != null) onChanged(next); }));
 
   Widget _profilePanel() {
     final displayName = _nameController.text.trim().isEmpty ? 'Cricket fan' : _nameController.text.trim();
@@ -462,3 +590,38 @@ class _SampleBadge extends StatelessWidget {
         child: const Text('SAMPLE DATA', style: TextStyle(color: Color(0xFF9AA69F), fontSize: 8, fontWeight: FontWeight.w800, letterSpacing: .8)),
       );
 }
+
+class PlayerRecord {
+  const PlayerRecord({
+    required this.name,
+    required this.country,
+    required this.role,
+    required this.battingStyle,
+    required this.bowlingStyle,
+    required this.team,
+    required this.formats,
+    required this.period,
+  });
+
+  final String name;
+  final String country;
+  final String role;
+  final String battingStyle;
+  final String bowlingStyle;
+  final String team;
+  final List<String> formats;
+  final String period;
+
+  String get initials => name.split(' ').take(2).map((part) => part.isEmpty ? '' : part[0]).join().toUpperCase();
+}
+
+const samplePlayers = <PlayerRecord>[
+  PlayerRecord(name: 'Riya Sen', country: 'India', role: 'Batter', battingStyle: 'Right-hand bat', bowlingStyle: 'Right-arm medium', team: 'Capital Strikers', formats: ['T20', 'ODI'], period: '2020–2025'),
+  PlayerRecord(name: 'Omar Shah', country: 'Pakistan', role: 'All-rounder', battingStyle: 'Left-hand bat', bowlingStyle: 'Leg spin', team: 'River XI', formats: ['T20', 'ODI'], period: '2020–2025'),
+  PlayerRecord(name: 'Mina Perera', country: 'Sri Lanka', role: 'Wicketkeeper', battingStyle: 'Right-hand bat', bowlingStyle: '—', team: 'Coastal Stars', formats: ['T20', 'ODI'], period: '2016–2019'),
+  PlayerRecord(name: 'Arjun Rao', country: 'India', role: 'Bowler', battingStyle: 'Right-hand bat', bowlingStyle: 'Left-arm pace', team: 'Valley United', formats: ['ODI', 'Test'], period: '2020–2025'),
+  PlayerRecord(name: 'Sana Iqbal', country: 'Pakistan', role: 'Batter', battingStyle: 'Right-hand bat', bowlingStyle: 'Off spin', team: 'Harbour Club', formats: ['T20'], period: '2016–2019'),
+  PlayerRecord(name: 'Kavindu Silva', country: 'Sri Lanka', role: 'All-rounder', battingStyle: 'Left-hand bat', bowlingStyle: 'Left-arm spin', team: 'Coastal Stars', formats: ['T20', 'ODI', 'Test'], period: '2020–2025'),
+  PlayerRecord(name: 'Noah Clarke', country: 'Australia', role: 'Bowler', battingStyle: 'Right-hand bat', bowlingStyle: 'Right-arm pace', team: 'Southern Comets', formats: ['T20', 'Test'], period: '2020–2025'),
+  PlayerRecord(name: 'Aisha Malik', country: 'Australia', role: 'Wicketkeeper', battingStyle: 'Left-hand bat', bowlingStyle: '—', team: 'Southern Comets', formats: ['T20', 'ODI'], period: '2016–2019'),
+];

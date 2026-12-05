@@ -21,6 +21,8 @@ flutter run
   analysis examples in the signed-in profile.
 - **FR-03 — Home Dashboard:** personalized greeting, quick analytics links,
   recent match placeholders, and popular teams with clear sample-data labels.
+- **FR-04 — Player Directory:** searchable sample player list with country,
+  role, batting/bowling style, team, format, and period filters.
 
 The current authentication flow is a UI prototype. It does not connect to an
 identity provider or store credentials; production authentication needs a

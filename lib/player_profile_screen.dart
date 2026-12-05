@@ -1,5 +1,4 @@
 import 'dart:convert';
-
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -187,6 +186,8 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                   _overviewGrid(stats),
                   const SizedBox(height: 21),
                   _recentFormCard(stats),
+                  const SizedBox(height: 21),
+                  _performanceDnaCard(stats),
                   const SizedBox(height: 21),
                   const _Eyebrow('BATTING'),
                   const SizedBox(height: 10),
@@ -603,6 +604,228 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     );
   }
 
+  Widget _performanceDnaCard(PlayerFormatStats stats) {
+    final recent = stats.recentPerformances.take(_formWindow).toList();
+    final recentBatting = recent.where((match) => match.batted).toList();
+    final recentBowling = recent.where((match) => match.bowled).toList();
+    final careerBatting = stats.battingInnings == 0
+        ? null
+        : stats.runs / stats.battingInnings;
+    final recentBattingAverage = recentBatting.length < 3
+        ? null
+        : recentBatting.fold<int>(0, (sum, match) => sum + match.runs) /
+              recentBatting.length;
+    final battingChange =
+        careerBatting == null ||
+            careerBatting == 0 ||
+            recentBattingAverage == null
+        ? null
+        : recentBattingAverage / careerBatting - 1;
+    final careerWicketRate = stats.bowlingAppearances == 0
+        ? null
+        : stats.wickets / stats.bowlingAppearances;
+    final recentWicketRate = recentBowling.length < 3
+        ? null
+        : recentBowling.fold<int>(0, (sum, match) => sum + match.wickets) /
+              recentBowling.length;
+    final bowlingChange =
+        careerWicketRate == null ||
+            careerWicketRate == 0 ||
+            recentWicketRate == null
+        ? null
+        : recentWicketRate / careerWicketRate - 1;
+    final boundaryShare = stats.runs == 0
+        ? null
+        : ((stats.fours * 4 + stats.sixes * 6) / stats.runs)
+              .clamp(0.0, 1.0)
+              .toDouble();
+    final strengths = <_DnaSignal>[];
+    final areasToWatch = <_DnaSignal>[];
+    void addSignal(String label, double? change) {
+      if (change == null) return;
+      final percent = '${(change.abs() * 100).round()}% vs career baseline';
+      if (change >= .15) {
+        strengths.add(_DnaSignal(label, percent, Icons.trending_up_rounded));
+      } else if (change <= -.15) {
+        areasToWatch.add(
+          _DnaSignal(label, percent, Icons.trending_down_rounded),
+        );
+      }
+    }
+
+    addSignal('Recent scoring rate', battingChange);
+    addSignal('Recent wickets per bowling appearance', bowlingChange);
+    final role = widget.player.role?.trim().isNotEmpty == true
+        ? widget.player.role!
+        : stats.battingInnings > 0 && stats.bowlingBalls > 0
+        ? 'Batting + bowling'
+        : stats.bowlingBalls > 0
+        ? 'Bowling profile'
+        : stats.battingInnings > 0
+        ? 'Batting profile'
+        : 'Role emerging';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF1C2820), Color(0xFF121917)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFF354831)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.bubble_chart_rounded, color: _lime, size: 18),
+              const SizedBox(width: 8),
+              const Expanded(child: _Eyebrow('PERFORMANCE DNA')),
+              _dnaRoleTag(role),
+            ],
+          ),
+          const SizedBox(height: 5),
+          const Text(
+            'Stat tendencies from this format',
+            style: TextStyle(color: _muted, fontSize: 10),
+          ),
+          const SizedBox(height: 14),
+          _dnaFactor(
+            'Runs from boundaries',
+            boundaryShare == null ? '—' : '${(boundaryShare * 100).round()}%',
+            boundaryShare,
+          ),
+          const SizedBox(height: 11),
+          _dnaFactor(
+            'Recent scoring vs career',
+            _dnaChangeLabel(battingChange),
+            battingChange == null
+                ? null
+                : ((battingChange + 1).clamp(0.0, 2.0) / 2),
+          ),
+          const SizedBox(height: 11),
+          _dnaFactor(
+            'Recent wickets vs career',
+            _dnaChangeLabel(bowlingChange),
+            bowlingChange == null
+                ? null
+                : ((bowlingChange + 1).clamp(0.0, 2.0) / 2),
+          ),
+          const SizedBox(height: 14),
+          _dnaSignalList('STRENGTH SIGNALS', strengths, _lime),
+          const SizedBox(height: 10),
+          _dnaSignalList(
+            'AREAS TO WATCH',
+            areasToWatch,
+            const Color(0xFFF1BD73),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Signals compare recent output with this player’s own career baseline; changes under 15% are not labelled. They are descriptive, not peer rankings or predictions.',
+            style: TextStyle(
+              color: Color(0xFF718078),
+              fontSize: 9,
+              height: 1.4,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _dnaChangeLabel(double? change) => change == null
+      ? 'Need more sample'
+      : '${change >= 0 ? '+' : ''}${(change * 100).round()}%';
+
+  Widget _dnaRoleTag(String label) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+    decoration: BoxDecoration(
+      color: const Color(0xFF263525),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Text(
+      label,
+      style: const TextStyle(
+        color: _lime,
+        fontSize: 9,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
+
+  Widget _dnaFactor(String label, String value, double? progress) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(color: _muted, fontSize: 10),
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
+      const SizedBox(height: 5),
+      ClipRRect(
+        borderRadius: BorderRadius.circular(4),
+        child: LinearProgressIndicator(
+          value: progress == null ? 0 : progress.clamp(0.0, 1.0),
+          minHeight: 5,
+          backgroundColor: const Color(0xFF29332F),
+          valueColor: const AlwaysStoppedAnimation<Color>(_lime),
+        ),
+      ),
+    ],
+  );
+
+  Widget _dnaSignalList(String title, List<_DnaSignal> signals, Color color) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _Eyebrow(title),
+          const SizedBox(height: 6),
+          if (signals.isEmpty)
+            const Text(
+              'Not enough sample to identify a clear signal.',
+              style: TextStyle(color: _muted, fontSize: 10),
+            )
+          else
+            ...signals.map(
+              (signal) => Padding(
+                padding: const EdgeInsets.only(bottom: 5),
+                child: Row(
+                  children: [
+                    Icon(signal.icon, size: 14, color: color),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        signal.label,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      signal.detail,
+                      style: TextStyle(color: color, fontSize: 9),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      );
+
   Widget _formSummary(String label, String value) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -909,6 +1132,7 @@ class PlayerFormatStats {
   int dotBalls = 0;
   int runsConceded = 0;
   int wickets = 0;
+  int bowlingAppearances = 0;
   int bestBowlingWickets = 0;
   int? bestBowlingRuns;
   final Map<String, int> wicketTypes = {};
@@ -949,11 +1173,13 @@ class PlayerFormatStats {
         runs: 0,
         wickets: 0,
         batted: false,
+        bowled: false,
       );
     }
     var matchRuns = 0;
     var matchWickets = 0;
     var matchBattingInnings = 0;
+    var matchBowled = false;
     for (final item in innings) {
       if (item is! Map<String, dynamic>) continue;
       final overs = item['overs'];
@@ -1042,6 +1268,7 @@ class PlayerFormatStats {
         }
       }
       if (bowledInInnings) {
+        matchBowled = true;
         final isBetter =
             bestBowlingRuns == null ||
             bowlerInningsWickets > bestBowlingWickets ||
@@ -1074,12 +1301,14 @@ class PlayerFormatStats {
         highestNotOut = true;
       }
     }
+    if (matchBowled) bowlingAppearances++;
     return PlayerMatchPerformance(
       matchDate: matchDate,
       opposition: opposition,
       runs: matchRuns,
       wickets: matchWickets,
       batted: matchBattingInnings > 0,
+      bowled: matchBowled,
     );
   }
 
@@ -1111,6 +1340,7 @@ class PlayerMatchPerformance {
     required this.runs,
     required this.wickets,
     required this.batted,
+    required this.bowled,
   });
 
   final String? matchDate;
@@ -1118,6 +1348,7 @@ class PlayerMatchPerformance {
   final int runs;
   final int wickets;
   final bool batted;
+  final bool bowled;
 
   String get shortDate => matchDate != null && matchDate!.length >= 10
       ? matchDate!.substring(5, 10)
@@ -1144,6 +1375,14 @@ class _ConsistencyIndex {
   final int sampleSize;
 
   double get scoreFraction => score / 100;
+}
+
+class _DnaSignal {
+  const _DnaSignal(this.label, this.detail, this.icon);
+
+  final String label;
+  final String detail;
+  final IconData icon;
 }
 
 class _Metric {

@@ -55,7 +55,23 @@ def post_rows(base_url: str, secret: str, table: str, rows: list[dict[str, Any]]
             if error.code in (429, 500, 502, 503, 504) and attempt < 5:
                 time.sleep(2**attempt)
                 continue
-            raise RuntimeError(f"Supabase rejected {table} batch (HTTP {error.code}): {detail[:500]}") from error
+            request_id = error.headers.get("sb-request-id") or error.headers.get("x-request-id")
+            error_code = error.headers.get("sb-error-code")
+            diagnostics = []
+            if error_code:
+                diagnostics.append(f"Supabase error code: {error_code}")
+            if request_id:
+                diagnostics.append(f"Request ID: {request_id}")
+            if detail.strip():
+                diagnostics.append(detail.strip()[:1000])
+            else:
+                diagnostics.append("Supabase returned an empty error body.")
+            diagnostics.append(
+                "Check that the SQL migration ran successfully in this same project and that its Data API exposes the public schema."
+            )
+            raise RuntimeError(
+                f"Supabase rejected the {table} batch (HTTP {error.code}). " + " ".join(diagnostics)
+            ) from error
         except (urllib.error.URLError, TimeoutError) as error:
             if attempt == 5:
                 raise RuntimeError(f"Could not reach Supabase while importing {table}: {error}") from error
@@ -167,4 +183,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except RuntimeError as error:
+        print(f"Import failed: {error}", file=sys.stderr)
+        raise SystemExit(1) from None

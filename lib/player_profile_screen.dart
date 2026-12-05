@@ -189,6 +189,16 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                       Icons.bolt_rounded,
                     ),
                     _Metric(
+                      'Balls faced',
+                      '${stats.ballsFaced}',
+                      Icons.sports_cricket_outlined,
+                    ),
+                    _Metric(
+                      '50s / 100s',
+                      '${stats.fifties} / ${stats.hundreds}',
+                      Icons.workspace_premium_outlined,
+                    ),
+                    _Metric(
                       'Not outs',
                       '${stats.notOuts}',
                       Icons.shield_outlined,
@@ -521,6 +531,8 @@ class PlayerFormatStats {
   int ballsFaced = 0;
   int fours = 0;
   int sixes = 0;
+  int fifties = 0;
+  int hundreds = 0;
   int highestScore = 0;
   bool highestNotOut = false;
   int bowlingBalls = 0;
@@ -620,6 +632,11 @@ class PlayerFormatStats {
       if (!appearedAtBat) continue;
       battingInnings++;
       runs += inningRuns;
+      if (inningRuns >= 100) {
+        hundreds++;
+      } else if (inningRuns >= 50) {
+        fifties++;
+      }
       if (dismissedInInnings) {
         dismissals++;
       } else {

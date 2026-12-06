@@ -272,6 +272,8 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
                 (a.runOuts + a.stumpings).toDouble(),
                 (b.runOuts + b.stumpings).toDouble(),
               ),
+              const SizedBox(height: 6),
+              _playerMatchupCard(_collectMatchups(rows, format, _period)),
               const SizedBox(height: 11),
               const Text(
                 'Bars scale each metric to the higher value in this comparison. Bowling average and economy use lower-is-better scaling. Figures are descriptive and do not adjust for role, conditions, or opposition strength.',
@@ -657,6 +659,154 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
       ),
     ),
   );
+
+  _MatchupPair _collectMatchups(
+    List<Map<String, dynamic>> rows,
+    String format,
+    String period,
+  ) {
+    final pair = _MatchupPair();
+    for (final row in rows) {
+      final fullData = row['full_data'];
+      if (fullData is! Map) continue;
+      final data = Map<String, dynamic>.from(fullData);
+      final info = data['info'];
+      if (info is! Map) continue;
+      final infoMap = Map<String, dynamic>.from(info);
+      if (format != 'All formats' && _formatForRow(row) != format) continue;
+      if (!_isInPeriod(_yearOf(row, infoMap), period)) continue;
+      final lineup = infoMap['players'];
+      if (!_lineupContains(lineup, _first.name) ||
+          !_lineupContains(lineup, _second.name)) {
+        continue;
+      }
+      final matchId = row['match_id']?.toString();
+      final innings = data['innings'];
+      if (matchId == null || innings is! List) continue;
+      for (final inningValue in innings) {
+        if (inningValue is! Map || inningValue['overs'] is! List) continue;
+        for (final overValue in inningValue['overs'] as List) {
+          if (overValue is! Map || overValue['deliveries'] is! List) continue;
+          for (final ballValue in overValue['deliveries'] as List) {
+            if (ballValue is! Map) continue;
+            final ball = Map<String, dynamic>.from(ballValue);
+            final batter = ball['batter']?.toString();
+            final bowler = ball['bowler']?.toString();
+            if (batter == _first.name && bowler == _second.name) {
+              _addMatchupBall(pair.firstVsSecond, ball, matchId);
+            } else if (batter == _second.name && bowler == _first.name) {
+              _addMatchupBall(pair.secondVsFirst, ball, matchId);
+            }
+          }
+        }
+      }
+    }
+    return pair;
+  }
+
+  void _addMatchupBall(
+    _MatchupStats stats,
+    Map<String, dynamic> ball,
+    String matchId,
+  ) {
+    final runs = ball['runs'] is Map ? ball['runs'] as Map : const {};
+    final extras = ball['extras'] is Map ? ball['extras'] as Map : const {};
+    final total = (runs['total'] as num?)?.toInt() ?? 0;
+    stats.runs += (runs['batter'] as num?)?.toInt() ?? 0;
+    if (!extras.containsKey('wides')) stats.balls++;
+    if (!extras.containsKey('wides') &&
+        !extras.containsKey('noballs') &&
+        total == 0) {
+      stats.dots++;
+    }
+    stats.matches.add(matchId);
+    final wickets = ball['wickets'];
+    if (wickets is List) {
+      for (final wicketValue in wickets) {
+        if (wicketValue is! Map ||
+            wicketValue['player_out']?.toString() !=
+                ball['batter']?.toString()) {
+          continue;
+        }
+        final kind = wicketValue['kind']?.toString().toLowerCase();
+        if (!const {
+          'run out',
+          'retired hurt',
+          'retired out',
+          'obstructing the field',
+        }.contains(kind)) {
+          stats.dismissals++;
+        }
+      }
+    }
+  }
+
+  Widget _playerMatchupCard(_MatchupPair pair) => Container(
+    padding: const EdgeInsets.all(15),
+    decoration: BoxDecoration(
+      color: const Color(0xFF1A211E),
+      borderRadius: BorderRadius.circular(15),
+      border: Border.all(color: const Color(0xFF35423A)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Row(
+          children: [
+            Icon(Icons.sports_cricket_rounded, size: 15, color: _compareLime),
+            SizedBox(width: 7),
+            Text(
+              'PLAYER HEAD-TO-HEAD',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                letterSpacing: .8,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 7),
+        _matchupDirection(
+          '${_first.name} batting vs ${_second.name}',
+          pair.firstVsSecond,
+        ),
+        const SizedBox(height: 7),
+        _matchupDirection(
+          '${_second.name} batting vs ${_first.name}',
+          pair.secondVsFirst,
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Ball-by-ball matchup is counted only where both players appear and one faced the other. Runs are batter runs; balls exclude wides. Bowler-credit dismissals exclude run-outs and other non-bowler dismissals.',
+          style: TextStyle(color: Color(0xFF718078), fontSize: 9, height: 1.45),
+        ),
+      ],
+    ),
+  );
+
+  Widget _matchupDirection(String title, _MatchupStats stats) => Container(
+    padding: const EdgeInsets.all(10),
+    decoration: BoxDecoration(
+      color: _comparePanel,
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          stats.balls == 0
+              ? 'No matchup deliveries in this sample.'
+              : '${stats.runs} runs · ${stats.balls} balls · ${stats.dismissals} dismissals · SR ${stats.strikeRate} · dot rate ${stats.dotRate} · ${stats.matches.length} matches',
+          style: const TextStyle(fontSize: 9, color: _compareMuted),
+        ),
+      ],
+    ),
+  );
 }
 
 class _Totals {
@@ -690,6 +840,24 @@ class _Totals {
       wickets == 0 ? '—' : bowlingAverageValue.toStringAsFixed(2);
   String get economy =>
       bowlingBalls == 0 ? '—' : economyValue.toStringAsFixed(2);
+}
+
+class _MatchupPair {
+  final _MatchupStats firstVsSecond = _MatchupStats();
+  final _MatchupStats secondVsFirst = _MatchupStats();
+}
+
+class _MatchupStats {
+  final Set<String> matches = {};
+  int runs = 0;
+  int balls = 0;
+  int dots = 0;
+  int dismissals = 0;
+
+  String get strikeRate =>
+      balls == 0 ? '—' : (runs * 100 / balls).toStringAsFixed(1);
+  String get dotRate =>
+      balls == 0 ? '—' : '${(dots * 100 / balls).toStringAsFixed(1)}%';
 }
 
 class _PlayerPickerSheet extends StatefulWidget {

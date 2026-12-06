@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'match_detail_screen.dart';
+import 'models/match_record.dart';
 import 'team_profile_screen.dart'
     show TeamAnalytics, TeamMatchSummary, loadTeamAnalytics;
 
@@ -153,6 +155,9 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
           final ties = headToHead
               .where((match) => match.result == 'TIED')
               .length;
+          final noResults = headToHead
+              .where((match) => match.result == 'NO RESULT')
+              .length;
           return ListView(
             padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
             children: [
@@ -233,7 +238,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
                 lowerIsBetter: true,
               ),
               const SizedBox(height: 9),
-              _headToHeadCard(headToHead, aWins, bWins, ties),
+              _headToHeadCard(headToHead, aWins, bWins, ties, noResults),
               const SizedBox(height: 17),
               _recentForm(
                 '$_first · LAST 5',
@@ -586,6 +591,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
     int aWins,
     int bWins,
     int ties,
+    int noResults,
   ) => Container(
     padding: const EdgeInsets.all(15),
     decoration: BoxDecoration(
@@ -616,7 +622,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
         ),
         const SizedBox(height: 9),
         Text(
-          '${matches.length} meetings  ·  $_first $aWins wins  ·  $_second $bWins wins  ·  $ties ties',
+          '${matches.length} meetings  ·  $_first $aWins wins  ·  $_second $bWins wins  ·  $ties ties  ·  $noResults no-results',
           style: const TextStyle(fontSize: 11, color: _teamCompareMuted),
         ),
         if (matches.isEmpty) ...[
@@ -625,10 +631,109 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
             'No direct meetings found under these filters.',
             style: TextStyle(fontSize: 9, color: Color(0xFF718078)),
           ),
+        ] else ...[
+          const SizedBox(height: 10),
+          ...matches.take(12).map(_headToHeadMatchRow),
+          if (matches.length > 12)
+            Text(
+              'Showing 12 of ${matches.length} meetings.',
+              style: const TextStyle(fontSize: 9, color: Color(0xFF718078)),
+            ),
         ],
       ],
     ),
   );
+
+  Widget _headToHeadMatchRow(TeamMatchSummary match) {
+    final won = match.result == 'WON';
+    final lost = match.result == 'LOST';
+    final winner = won
+        ? _first
+        : lost
+        ? _second
+        : null;
+    final matchRecord = MatchRecord(
+      matchId: int.tryParse(match.matchId) ?? 0,
+      matchDate: match.date,
+      matchType: match.format,
+      teams: [_first, _second],
+      season: match.season,
+      venue: null,
+      winner: winner,
+      eventName: match.tournament,
+    );
+    return InkWell(
+      borderRadius: BorderRadius.circular(9),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => MatchDetailScreen(match: matchRecord),
+        ),
+      ),
+      child: Container(
+        margin: const EdgeInsets.only(top: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        decoration: BoxDecoration(
+          color: const Color(0xFF121917),
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 26,
+              child: Text(
+                won
+                    ? 'W'
+                    : lost
+                    ? 'L'
+                    : match.result == 'TIED'
+                    ? 'T'
+                    : 'NR',
+                style: TextStyle(
+                  color: won
+                      ? _teamCompareLime
+                      : lost
+                      ? _teamCompareBlue
+                      : _teamCompareMuted,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${match.teamScore}  ·  ${match.opponentScore}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '${match.dateLabel}  ·  ${match.format}  ·  ${match.tournament}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 9,
+                      color: _teamCompareMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 4),
+            const Icon(
+              Icons.chevron_right_rounded,
+              size: 15,
+              color: Color(0xFF718078),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _recentForm(
     String title,

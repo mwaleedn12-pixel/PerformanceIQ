@@ -6,7 +6,9 @@ import 'package:http/http.dart' as http;
 import 'core/supabase_config.dart';
 import 'team_profile_screen.dart';
 import 'models/player_record.dart';
+import 'models/match_record.dart';
 import 'player_profile_screen.dart';
+import 'match_detail_screen.dart';
 
 bool supabaseAvailable = false;
 
@@ -82,6 +84,7 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _signedIn = false;
   int _selectedSection = 0;
   bool _showTeams = false;
+  bool _showMatches = false;
   String _playerCountry = 'All countries';
   String _playerRole = 'All roles';
   String _battingStyle = 'Any batting style';
@@ -94,6 +97,9 @@ class _AuthScreenState extends State<AuthScreen> {
   String? _playerLoadError;
   List<PlayerRecord>? _remotePlayers;
   List<MatchRecord>? _remoteMatches;
+  List<MatchRecord>? _directoryMatches;
+  bool _loadingMatches = false;
+  String? _matchLoadError;
   List<PlayerRecord> get _directoryPlayers => _remotePlayers ?? samplePlayers;
   String _preferredFormat = 'T20';
   final Set<String> _favoritePlayers = {'Virat Kohli', 'Babar Azam'};
@@ -240,6 +246,65 @@ class _AuthScreenState extends State<AuthScreen> {
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => TeamProfileScreen(teamName: team, squad: squad),
     ));
+  }
+
+  void _openMatchDetails(MatchRecord match) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => MatchDetailScreen(match: match),
+    ));
+  }
+
+  void _selectExploreMode({required bool teams, required bool matches}) {
+    setState(() {
+      _showTeams = teams;
+      _showMatches = matches;
+    });
+    if (matches && _directoryMatches == null && !_loadingMatches) {
+      _loadMatchDirectory();
+    }
+  }
+
+  Future<void> _loadMatchDirectory() async {
+    setState(() {
+      _loadingMatches = true;
+      _matchLoadError = null;
+    });
+    try {
+      final rows = <Map<String, dynamic>>[];
+      var offset = 0;
+      while (true) {
+        final uri = Uri.parse('${SupabaseConfig.url}/rest/v1/cricket_matches')
+            .replace(queryParameters: {
+          'select': 'match_id,match_date,match_type,teams,season,venue,winner,event_name',
+          'order': 'match_date.desc',
+          'limit': '500',
+          'offset': '$offset',
+        });
+        final response = await http.get(uri, headers: {
+          'apikey': SupabaseConfig.publishableKey,
+          'Accept': 'application/json',
+        });
+        if (response.statusCode != 200) {
+          throw StateError('Match directory request returned ${response.statusCode}.');
+        }
+        final page = (jsonDecode(response.body) as List<dynamic>)
+            .cast<Map<String, dynamic>>();
+        rows.addAll(page);
+        if (page.length < 500) break;
+        offset += 500;
+      }
+      if (!mounted) return;
+      setState(() {
+        _directoryMatches = rows.map(MatchRecord.fromSupabase).toList();
+        _loadingMatches = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _matchLoadError = error.toString();
+        _loadingMatches = false;
+      });
+    }
   }
 
   String? _validateEmail(String? value) {
@@ -448,7 +513,11 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget _matchDataRow(MatchRecord match) {
     final teams = match.teams.length >= 2 ? '${match.teams[0]}  ·  ${match.teams[1]}' : match.teams.join();
     final contextLine = [match.matchType, match.eventName, match.matchDate].whereType<String>().join('  ·  ');
-    return Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12), decoration: BoxDecoration(color: const Color(0xFF121917), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF29332F))), child: Row(children: [const Icon(Icons.sports_cricket_rounded, color: Color(0xFFB9F36A), size: 18), const SizedBox(width: 11), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(teams, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)), const SizedBox(height: 3), Text(contextLine, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF718078), fontSize: 10))])), if (match.winner != null) Text('${match.winner} won', style: const TextStyle(color: Color(0xFF9AA69F), fontSize: 9))]));
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => _openMatchDetails(match),
+      child: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12), decoration: BoxDecoration(color: const Color(0xFF121917), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF29332F))), child: Row(children: [const Icon(Icons.sports_cricket_rounded, color: Color(0xFFB9F36A), size: 18), const SizedBox(width: 11), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(teams, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)), const SizedBox(height: 3), Text(contextLine, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF718078), fontSize: 10))])), if (match.winner != null) Text('${match.winner} won', style: const TextStyle(color: Color(0xFF9AA69F), fontSize: 9)), const SizedBox(width: 4), const Icon(Icons.chevron_right_rounded, size: 16, color: Color(0xFF718078))])),
+    );
   }
 
   List<PlayerRecord> get _filteredPlayers {
@@ -501,6 +570,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Widget _playerDirectory() {
     if (_showTeams) return _teamDirectory();
+    if (_showMatches) return _matchDirectory();
     final players = _filteredPlayers;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _exploreModeSwitch(),
@@ -563,8 +633,8 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget _exploreModeSwitch() => Row(children: [
     Expanded(child: ChoiceChip(
       label: const Center(child: Text('Players')),
-      selected: !_showTeams,
-      onSelected: (_) => setState(() => _showTeams = false),
+      selected: !_showTeams && !_showMatches,
+      onSelected: (_) => _selectExploreMode(teams: false, matches: false),
       showCheckmark: false,
       selectedColor: const Color(0xFF263525),
       backgroundColor: const Color(0xFF121917),
@@ -575,11 +645,22 @@ class _AuthScreenState extends State<AuthScreen> {
     Expanded(child: ChoiceChip(
       label: const Center(child: Text('Teams')),
       selected: _showTeams,
-      onSelected: (_) => setState(() => _showTeams = true),
+      onSelected: (_) => _selectExploreMode(teams: true, matches: false),
       showCheckmark: false,
       selectedColor: const Color(0xFF263525),
       backgroundColor: const Color(0xFF121917),
       labelStyle: TextStyle(color: _showTeams ? const Color(0xFFB9F36A) : const Color(0xFF9AA69F), fontWeight: FontWeight.w700),
+      side: const BorderSide(color: Color(0xFF29332F)),
+    )),
+    const SizedBox(width: 9),
+    Expanded(child: ChoiceChip(
+      label: const Center(child: Text('Matches')),
+      selected: _showMatches,
+      onSelected: (_) => _selectExploreMode(teams: false, matches: true),
+      showCheckmark: false,
+      selectedColor: const Color(0xFF263525),
+      backgroundColor: const Color(0xFF121917),
+      labelStyle: TextStyle(color: _showMatches ? const Color(0xFFB9F36A) : const Color(0xFF9AA69F), fontWeight: FontWeight.w700),
       side: const BorderSide(color: Color(0xFF29332F)),
     )),
   ]);
@@ -642,6 +723,67 @@ class _AuthScreenState extends State<AuthScreen> {
             ),
           );
         }),
+    ]);
+  }
+
+  Widget _matchDirectory() {
+    final query = _playerSearchController.text.trim().toLowerCase();
+    final matches = (_directoryMatches ?? const <MatchRecord>[]).where((match) {
+      final fields = [
+        ...match.teams,
+        match.matchType,
+        match.eventName,
+        match.venue,
+        match.season,
+        match.winner,
+      ].whereType<String>();
+      return query.isEmpty || fields.any((field) => field.toLowerCase().contains(query));
+    }).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _exploreModeSwitch(),
+      const SizedBox(height: 16),
+      Row(children: [
+        const Expanded(child: Text('Match directory', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -.8))),
+        if (_directoryMatches != null) const _SourceBadge(),
+      ]),
+      const SizedBox(height: 6),
+      const Text('Open a match to view its result, venue and innings scorecards.', style: TextStyle(color: Color(0xFF9AA69F), height: 1.45)),
+      const SizedBox(height: 18),
+      TextField(
+        controller: _playerSearchController,
+        onChanged: (_) => setState(() {}),
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(
+          hintText: 'Search teams, tournament or venue',
+          prefixIcon: const Icon(Icons.search_rounded),
+          suffixIcon: _playerSearchController.text.isEmpty ? null : IconButton(
+            onPressed: () { _playerSearchController.clear(); setState(() {}); },
+            icon: const Icon(Icons.close_rounded),
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+      if (_loadingMatches) const LinearProgressIndicator(minHeight: 2, color: Color(0xFFB9F36A)),
+      if (_matchLoadError != null)
+        Material(
+          color: const Color(0xFF2A2016),
+          borderRadius: BorderRadius.circular(10),
+          child: ListTile(
+            title: const Text('Could not load match directory', style: TextStyle(fontSize: 12)),
+            subtitle: Text(_matchLoadError!, style: const TextStyle(fontSize: 10)),
+            trailing: IconButton(onPressed: _loadMatchDirectory, icon: const Icon(Icons.refresh_rounded)),
+          ),
+        )
+      else if (_directoryMatches == null && !_loadingMatches)
+        const Padding(padding: EdgeInsets.all(18), child: Text('Connect Supabase to browse imported matches.', style: TextStyle(color: Color(0xFF9AA69F), fontSize: 11)))
+      else ...[
+        Text('${matches.length} matches', style: const TextStyle(color: Color(0xFF9AA69F), fontSize: 12)),
+        const SizedBox(height: 10),
+        if (matches.isEmpty)
+          const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('No matches found.', style: TextStyle(color: Color(0xFF9AA69F)))))
+        else
+          ...matches.map((match) => Padding(padding: const EdgeInsets.only(bottom: 9), child: _matchDataRow(match))),
+      ],
     ]);
   }
 
@@ -813,39 +955,6 @@ class _SourceBadge extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
         decoration: BoxDecoration(color: const Color(0xFF172119), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFF354831))),
         child: const Text('CRICSHEET', style: TextStyle(color: Color(0xFFB9F36A), fontSize: 8, fontWeight: FontWeight.w800, letterSpacing: .8)),
-      );
-}
-
-class MatchRecord {
-  const MatchRecord({
-    required this.matchId,
-    required this.matchDate,
-    required this.matchType,
-    required this.teams,
-    required this.season,
-    required this.venue,
-    required this.winner,
-    required this.eventName,
-  });
-
-  final int matchId;
-  final String? matchDate;
-  final String? matchType;
-  final List<String> teams;
-  final String? season;
-  final String? venue;
-  final String? winner;
-  final String? eventName;
-
-  factory MatchRecord.fromSupabase(Map<String, dynamic> row) => MatchRecord(
-        matchId: row['match_id'] as int,
-        matchDate: row['match_date'] as String?,
-        matchType: row['match_type'] as String?,
-        teams: List<String>.from(row['teams'] ?? const <String>[]),
-        season: row['season'] as String?,
-        venue: row['venue'] as String?,
-        winner: row['winner'] as String?,
-        eventName: row['event_name'] as String?,
       );
 }
 

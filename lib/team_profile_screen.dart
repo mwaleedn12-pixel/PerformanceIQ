@@ -28,6 +28,10 @@ class TeamProfileScreen extends StatefulWidget {
 
 class _TeamProfileScreenState extends State<TeamProfileScreen> {
   late final Future<_TeamAnalytics> _analytics = _loadAnalytics();
+  String _formatFilter = 'All formats';
+  String _seasonFilter = 'All seasons';
+  String _tournamentFilter = 'All tournaments';
+  DateTimeRange? _dateRange;
 
   Future<_TeamAnalytics> _loadAnalytics() async {
     if (!SupabaseConfig.isConfigured) return _TeamAnalytics();
@@ -37,7 +41,8 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
       final uri = Uri.parse('${SupabaseConfig.url}/rest/v1/cricket_matches')
           .replace(
             queryParameters: {
-              'select': 'match_id,match_date,match_type,winner,teams,full_data',
+              'select':
+                  'match_id,match_date,match_type,winner,teams,season,event_name,full_data',
               'teams': 'cs.{${_quote(widget.teamName)}}',
               'order': 'match_date.desc',
               'limit': '500',
@@ -77,6 +82,10 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
         matchDate: row['match_date']?.toString(),
         winner: row['winner']?.toString(),
         teams: matchTeams,
+        season: row['season']?.toString() ?? info['season']?.toString(),
+        tournament:
+            row['event_name']?.toString() ??
+            (info['event'] is Map ? info['event']['name']?.toString() : null),
         fullData: fullData,
       );
     }
@@ -85,6 +94,127 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
 
   String _quote(String value) =>
       '"${value.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
+
+  Widget _filterPanel(_TeamAnalytics data) {
+    final seasons = data.seasons;
+    final tournaments = data.tournaments;
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: _teamPanel,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _teamLine),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(child: _TeamEyebrow('FILTER TEAM PERFORMANCE')),
+              TextButton(
+                onPressed: () => setState(() {
+                  _formatFilter = 'All formats';
+                  _seasonFilter = 'All seasons';
+                  _tournamentFilter = 'All tournaments';
+                  _dateRange = null;
+                }),
+                child: const Text('Reset', style: TextStyle(fontSize: 11)),
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: _filterDropdown('Format', _formatFilter, [
+                  'All formats',
+                  ...data.formats.toList()..sort(),
+                ], (value) => setState(() => _formatFilter = value)),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: _filterDropdown('Season', _seasonFilter, [
+                  'All seasons',
+                  ...seasons,
+                ], (value) => setState(() => _seasonFilter = value)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 9),
+          _filterDropdown('Tournament', _tournamentFilter, [
+            'All tournaments',
+            ...tournaments,
+          ], (value) => setState(() => _tournamentFilter = value)),
+          const SizedBox(height: 9),
+          OutlinedButton.icon(
+            onPressed: _chooseDateRange,
+            icon: const Icon(Icons.date_range_rounded, size: 16),
+            label: Text(
+              _dateRange == null
+                  ? 'All dates'
+                  : '${_dateLabel(_dateRange!.start)} – ${_dateLabel(_dateRange!.end)}',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _filterDropdown(
+    String label,
+    String value,
+    List<String> options,
+    ValueChanged<String> onChanged,
+  ) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+    decoration: BoxDecoration(
+      color: const Color(0xFF171F1B),
+      borderRadius: BorderRadius.circular(11),
+      border: Border.all(color: _teamLine),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(color: _teamMuted, fontSize: 9)),
+        DropdownButton<String>(
+          value: value,
+          isExpanded: true,
+          isDense: true,
+          underline: const SizedBox(),
+          items: options
+              .toSet()
+              .map(
+                (option) => DropdownMenuItem(
+                  value: option,
+                  child: Text(
+                    option,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                ),
+              )
+              .toList(),
+          onChanged: (next) {
+            if (next != null) onChanged(next);
+          },
+        ),
+      ],
+    ),
+  );
+
+  Future<void> _chooseDateRange() async {
+    final range = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2100),
+      initialDateRange: _dateRange,
+      helpText: 'Filter team match dates',
+    );
+    if (range != null && mounted) setState(() => _dateRange = range);
+  }
+
+  String _dateLabel(DateTime date) =>
+      '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -102,11 +232,19 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
             );
           }
           if (snapshot.hasError) return _error(snapshot.error.toString());
-          final data = snapshot.data ?? _TeamAnalytics();
+          final allData = snapshot.data ?? _TeamAnalytics();
+          final data = allData.filtered(
+            format: _formatFilter,
+            season: _seasonFilter,
+            tournament: _tournamentFilter,
+            dateRange: _dateRange,
+          );
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 30),
             children: [
               _heroCard(data),
+              const SizedBox(height: 16),
+              _filterPanel(allData),
               const SizedBox(height: 22),
               const _TeamEyebrow('MATCH RECORD'),
               const SizedBox(height: 10),
@@ -513,6 +651,62 @@ class _TeamAnalytics {
   String get formatsLabel => formats.isEmpty
       ? 'No match data'
       : (formats.toList()..sort()).join(' · ');
+  List<String> get seasons =>
+      recentMatches.map((match) => match.season).toSet().toList()
+        ..sort((a, b) => b.compareTo(a));
+  List<String> get tournaments =>
+      recentMatches.map((match) => match.tournament).toSet().toList()..sort();
+
+  _TeamAnalytics filtered({
+    required String format,
+    required String season,
+    required String tournament,
+    required DateTimeRange? dateRange,
+  }) {
+    final result = _TeamAnalytics();
+    for (final match in recentMatches) {
+      if (format != 'All formats' && match.format != format) continue;
+      if (season != 'All seasons' && match.season != season) continue;
+      if (tournament != 'All tournaments' && match.tournament != tournament) {
+        continue;
+      }
+      final date = DateTime.tryParse(match.date ?? '');
+      if (dateRange != null) {
+        if (date == null) continue;
+        final start = DateTime(
+          dateRange.start.year,
+          dateRange.start.month,
+          dateRange.start.day,
+        );
+        final endExclusive = DateTime(
+          dateRange.end.year,
+          dateRange.end.month,
+          dateRange.end.day + 1,
+        );
+        if (date.isBefore(start) || !date.isBefore(endExclusive)) continue;
+      }
+      result.matchIds.add(match.matchId);
+      result.recentMatches.add(match);
+      result.formats.add(match.format);
+      switch (match.result) {
+        case 'WON':
+          result.wins++;
+        case 'LOST':
+          result.losses++;
+        case 'TIED':
+          result.ties++;
+        default:
+          result.noResults++;
+      }
+      result.runsScored += match.runsScored;
+      result.runsConceded += match.runsConceded;
+      result.scoringInnings += match.scoringInnings;
+      result.concedingInnings += match.concedingInnings;
+      result.wicketsTaken += match.wicketsTaken;
+      result.wicketsLost += match.wicketsLost;
+    }
+    return result;
+  }
 
   void addMatch({
     required String teamName,
@@ -520,6 +714,8 @@ class _TeamAnalytics {
     required String? matchDate,
     required String? winner,
     required List<String> teams,
+    required String? season,
+    required String? tournament,
     required Map<String, dynamic> fullData,
   }) {
     if (!matchIds.add(matchId)) return;
@@ -546,6 +742,8 @@ class _TeamAnalytics {
     var ownWickets = 0;
     var opponentRuns = 0;
     var opponentWickets = 0;
+    var scoringInningsForMatch = 0;
+    var concedingInningsForMatch = 0;
     final innings = fullData['innings'];
     if (innings is List) {
       for (final item in innings) {
@@ -577,12 +775,14 @@ class _TeamAnalytics {
           }
         }
         if (battingTeam == teamName) {
+          scoringInningsForMatch++;
           scoringInnings++;
           runsScored += inningRuns;
           ownRuns += inningRuns;
           ownWickets += inningWickets;
           wicketsLost += inningWickets;
         } else if (teams.contains(battingTeam)) {
+          concedingInningsForMatch++;
           concedingInnings++;
           runsConceded += inningRuns;
           opponentRuns += inningRuns;
@@ -592,12 +792,16 @@ class _TeamAnalytics {
     }
     // Opponent wickets lost are the team's bowler-credit wickets, excluding
     // dismissals that are not credited to the bowler.
-    wicketsTaken += _creditedWickets(fullData, teamName);
+    final matchWicketsTaken = _creditedWickets(fullData, teamName);
+    wicketsTaken += matchWicketsTaken;
     recentMatches.add(
       TeamMatchSummary(
+        matchId: matchId,
         date: matchDate,
         opponent: teams.where((team) => team != teamName).join(' · '),
         format: format,
+        season: season ?? 'Unknown season',
+        tournament: tournament ?? 'Unknown tournament',
         result: winner == teamName
             ? 'WON'
             : winner != null
@@ -607,6 +811,12 @@ class _TeamAnalytics {
             : 'NO RESULT',
         teamScore: '$ownRuns/$ownWickets',
         opponentScore: '$opponentRuns/$opponentWickets',
+        runsScored: ownRuns,
+        runsConceded: opponentRuns,
+        scoringInnings: scoringInningsForMatch,
+        concedingInnings: concedingInningsForMatch,
+        wicketsTaken: matchWicketsTaken,
+        wicketsLost: ownWickets,
       ),
     );
   }
@@ -662,20 +872,38 @@ class _TeamAnalytics {
 
 class TeamMatchSummary {
   const TeamMatchSummary({
+    required this.matchId,
     required this.date,
     required this.opponent,
     required this.format,
+    required this.season,
+    required this.tournament,
     required this.result,
     required this.teamScore,
     required this.opponentScore,
+    required this.runsScored,
+    required this.runsConceded,
+    required this.scoringInnings,
+    required this.concedingInnings,
+    required this.wicketsTaken,
+    required this.wicketsLost,
   });
 
+  final String matchId;
   final String? date;
   final String opponent;
   final String format;
+  final String season;
+  final String tournament;
   final String result;
   final String teamScore;
   final String opponentScore;
+  final int runsScored;
+  final int runsConceded;
+  final int scoringInnings;
+  final int concedingInnings;
+  final int wicketsTaken;
+  final int wicketsLost;
 
   String get dateLabel => date != null && date!.length >= 10
       ? date!.substring(0, 10)

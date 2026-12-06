@@ -19,6 +19,8 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
   Map<String, dynamic>? _data;
   String? _error;
   bool _loading = true;
+  late int _powerplayEnd;
+  late int _middleEnd;
 
   Widget _panel(Widget child) => Container(
     padding: const EdgeInsets.all(16),
@@ -33,6 +35,20 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
   @override
   void initState() {
     super.initState();
+    final type = widget.match.matchType?.toUpperCase() ?? 'T20';
+    if (type.contains('ODI')) {
+      _powerplayEnd = 10;
+      _middleEnd = 40;
+    } else if (type.contains('T10')) {
+      _powerplayEnd = 2;
+      _middleEnd = 7;
+    } else if (type.contains('TEST')) {
+      _powerplayEnd = 30;
+      _middleEnd = 80;
+    } else {
+      _powerplayEnd = 6;
+      _middleEnd = 15;
+    }
     _load();
   }
 
@@ -111,16 +127,21 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
                 ),
               )
             else
-              ...innings.asMap().entries.map(
-                (entry) => Padding(
-                  padding: const EdgeInsets.only(bottom: 14),
-                  child: _inningsCard(
-                    Map<String, dynamic>.from(entry.value as Map),
-                    entry.key,
-                    teams,
+              ...innings.asMap().entries.expand((entry) {
+                final inningsData = Map<String, dynamic>.from(
+                  entry.value as Map,
+                );
+                return [
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _inningsCard(inningsData, entry.key, teams),
                   ),
-                ),
-              ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: _phaseAnalyticsCard(inningsData, entry.key, teams),
+                  ),
+                ];
+              }),
             if (_data?['meta'] is Map &&
                 (_data!['meta'] as Map)['data_version'] != null)
               const Padding(
@@ -441,6 +462,324 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
     );
   }
 
+  Widget _phaseAnalyticsCard(
+    Map<String, dynamic> innings,
+    int inningsIndex,
+    List<String> matchTeams,
+  ) {
+    final team =
+        innings['team'] as String? ??
+        (inningsIndex < matchTeams.length
+            ? matchTeams[inningsIndex]
+            : 'Innings ${inningsIndex + 1}');
+    final overs = (innings['overs'] as List<dynamic>? ?? const [])
+        .cast<Map<String, dynamic>>();
+    final phases = List<_PhaseStats>.generate(3, (_) => _PhaseStats());
+    for (var index = 0; index < overs.length; index++) {
+      final over = overs[index];
+      final overNumber = ((over['over'] as num?)?.toInt() ?? index) + 1;
+      final phaseIndex = overNumber <= _powerplayEnd
+          ? 0
+          : overNumber <= _middleEnd
+          ? 1
+          : 2;
+      final phase = phases[phaseIndex];
+      final deliveries = (over['deliveries'] as List<dynamic>? ?? const []);
+      for (final deliveryValue in deliveries) {
+        if (deliveryValue is! Map) continue;
+        final delivery = Map<String, dynamic>.from(deliveryValue);
+        final runs = delivery['runs'] is Map
+            ? Map<String, dynamic>.from(delivery['runs'] as Map)
+            : const <String, dynamic>{};
+        final extras = delivery['extras'] is Map
+            ? Map<String, dynamic>.from(delivery['extras'] as Map)
+            : const <String, dynamic>{};
+        final batterRuns = _int(runs['batter']);
+        final totalRuns = _int(runs['total']);
+        final byes = _int(extras['byes']);
+        final legbyes = _int(extras['legbyes']);
+        final penalty = _int(extras['penalty']);
+        phase.runs += totalRuns;
+        phase.runsConceded += totalRuns - byes - legbyes - penalty;
+        if (!extras.containsKey('wides') && !extras.containsKey('noballs')) {
+          phase.legalBalls++;
+          if (totalRuns == 0) phase.dots++;
+        }
+        if (batterRuns == 4) phase.fours++;
+        if (batterRuns == 6) phase.sixes++;
+        final wickets = delivery['wickets'];
+        if (wickets is List) {
+          for (final wicketValue in wickets) {
+            if (wicketValue is! Map ||
+                wicketValue['kind']?.toString().toLowerCase() ==
+                    'retired hurt') {
+              continue;
+            }
+            phase.wickets++;
+            final kind = wicketValue['kind']?.toString().toLowerCase() ?? '';
+            if (!const {
+              'run out',
+              'retired out',
+              'obstructing the field',
+            }.contains(kind)) {
+              phase.creditedWickets++;
+            }
+          }
+        }
+      }
+    }
+    final maxRate = phases
+        .map((phase) => phase.runRateValue)
+        .fold<double>(
+          0,
+          (previous, value) => previous > value ? previous : value,
+        );
+    final format = widget.match.matchType?.toUpperCase() ?? 'T20';
+    final names = format.contains('TEST')
+        ? const ['Opening', 'Middle', 'Closing']
+        : const ['Powerplay', 'Middle', 'Death'];
+    final labels = [
+      'Overs 1–$_powerplayEnd',
+      'Overs ${_powerplayEnd + 1}–$_middleEnd',
+      'Overs ${_middleEnd + 1}+ ',
+    ];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 13, 14, 14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF101613),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: const Color(0xFF29332F)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'MATCH PHASE ANALYTICS',
+                  style: TextStyle(
+                    color: Color(0xFFB9F36A),
+                    fontSize: 9,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: .9,
+                  ),
+                ),
+              ),
+              Text(
+                team,
+                style: const TextStyle(fontSize: 9, color: Color(0xFF9AA69F)),
+              ),
+              IconButton(
+                tooltip: 'Change phase boundaries',
+                visualDensity: VisualDensity.compact,
+                onPressed: _editPhaseBoundaries,
+                icon: const Icon(Icons.tune_rounded, size: 17),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          const Text(
+            'Run rate bars show scoring trend across the innings; bowling economy is shown per legal over.',
+            style: TextStyle(
+              fontSize: 9,
+              color: Color(0xFF718078),
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 11),
+          ...List.generate(3, (index) {
+            final phase = phases[index];
+            final rateValue = maxRate == 0 ? 0.0 : phase.runRateValue / maxRate;
+            return Padding(
+              padding: EdgeInsets.only(bottom: index == 2 ? 0 : 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${names[index]}  ·  ${labels[index].trim()}',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${phase.runs}/${phase.wickets}',
+                        style: const TextStyle(
+                          color: Color(0xFFB9F36A),
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '(${phase.legalBalls ~/ 6}.${phase.legalBalls % 6})',
+                        style: const TextStyle(
+                          color: Color(0xFF9AA69F),
+                          fontSize: 9,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: rateValue,
+                      minHeight: 4,
+                      color: index == 0
+                          ? const Color(0xFFB9F36A)
+                          : index == 1
+                          ? const Color(0xFF84C97A)
+                          : const Color(0xFF65C9D5),
+                      backgroundColor: const Color(0xFF29332F),
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 4,
+                    children: [
+                      _phaseMetric('RR', phase.runRate),
+                      _phaseMetric('Econ', phase.economy),
+                      _phaseMetric('Wkts', '${phase.creditedWickets} credited'),
+                      _phaseMetric('4s/6s', '${phase.fours}/${phase.sixes}'),
+                      _phaseMetric('Dots', phase.dotRate),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          }),
+          const SizedBox(height: 9),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: _editPhaseBoundaries,
+              icon: const Icon(Icons.tune_rounded, size: 14),
+              label: const Text(
+                'Configure phase overs',
+                style: TextStyle(fontSize: 10),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _phaseMetric(String label, String value) => RichText(
+    text: TextSpan(
+      style: const TextStyle(fontSize: 8, color: Color(0xFF9AA69F)),
+      children: [
+        TextSpan(
+          text: '$label ',
+          style: const TextStyle(
+            color: Color(0xFF718078),
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        TextSpan(text: value),
+      ],
+    ),
+  );
+
+  Future<void> _editPhaseBoundaries() async {
+    final powerplayController = TextEditingController(text: '$_powerplayEnd');
+    final middleController = TextEditingController(text: '$_middleEnd');
+    String? validationError;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, updateDialog) => AlertDialog(
+          backgroundColor: const Color(0xFF121917),
+          title: const Text(
+            'Configure innings phases',
+            style: TextStyle(fontSize: 17),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Set the final over included in Powerplay and Middle. Death phase begins on the next over.',
+                style: TextStyle(
+                  color: Color(0xFF9AA69F),
+                  fontSize: 11,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: powerplayController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Powerplay ends after over',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: middleController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Middle phase ends after over',
+                ),
+              ),
+              if (validationError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  validationError!,
+                  style: const TextStyle(
+                    color: Color(0xFFF1BD73),
+                    fontSize: 10,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final powerplay = int.tryParse(powerplayController.text.trim());
+                final middle = int.tryParse(middleController.text.trim());
+                if (powerplay == null ||
+                    middle == null ||
+                    powerplay < 1 ||
+                    middle <= powerplay) {
+                  updateDialog(
+                    () => validationError =
+                        'Enter positive overs, with Middle ending after Powerplay.',
+                  );
+                  return;
+                }
+                Navigator.pop(context, true);
+              },
+              child: const Text('Apply'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved == true && mounted) {
+      final powerplay = int.parse(powerplayController.text.trim());
+      final middle = int.parse(middleController.text.trim());
+      setState(() {
+        _powerplayEnd = powerplay;
+        _middleEnd = middle;
+      });
+    }
+    powerplayController.dispose();
+    middleController.dispose();
+  }
+
   Widget _tableHeader(String title, String columns) => Padding(
     padding: const EdgeInsets.fromLTRB(15, 7, 15, 4),
     child: Row(
@@ -525,4 +864,24 @@ class _BowlingLine {
   int balls = 0;
   int runs = 0;
   int wickets = 0;
+}
+
+class _PhaseStats {
+  int runs = 0;
+  int runsConceded = 0;
+  int legalBalls = 0;
+  int wickets = 0;
+  int creditedWickets = 0;
+  int dots = 0;
+  int fours = 0;
+  int sixes = 0;
+
+  double get runRateValue => legalBalls == 0 ? 0 : runs * 6 / legalBalls;
+  String get runRate => legalBalls == 0 ? '—' : runRateValue.toStringAsFixed(2);
+  String get economy => legalBalls == 0
+      ? '—'
+      : (runsConceded * 6 / legalBalls).toStringAsFixed(2);
+  String get dotRate => legalBalls == 0
+      ? '—'
+      : '${(dots * 100 / legalBalls).toStringAsFixed(0)}%';
 }

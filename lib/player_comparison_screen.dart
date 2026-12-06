@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
+import 'batter_bowler_matchup_screen.dart';
 import 'core/supabase_config.dart';
 import 'models/player_record.dart';
 import 'player_profile_screen.dart' show PlayerFormatStats;
@@ -121,6 +122,18 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
     });
   }
 
+  void _openMatchupExplorer() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BatterBowlerMatchupScreen(
+          players: widget.players,
+          initialBatter: _first,
+          initialBowler: _second,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -160,6 +173,15 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
                 style: TextStyle(color: _compareMuted, fontSize: 12),
               ),
               const SizedBox(height: 17),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: _openMatchupExplorer,
+                  icon: const Icon(Icons.sports_cricket_rounded, size: 16),
+                  label: const Text('Explore batter vs bowler matchup'),
+                ),
+              ),
+              const SizedBox(height: 9),
               Row(
                 children: [
                   Expanded(child: _playerCard(_first, first: true)),

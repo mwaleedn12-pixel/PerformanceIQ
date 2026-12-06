@@ -12,6 +12,66 @@ const _teamPanel = Color(0xFF121917);
 const _teamMuted = Color(0xFF9AA69F);
 const _teamLine = Color(0xFF29332F);
 
+Future<TeamAnalytics> loadTeamAnalytics(String teamName) async {
+  if (!SupabaseConfig.isConfigured) return TeamAnalytics();
+  final rows = <Map<String, dynamic>>[];
+  var offset = 0;
+  while (true) {
+    final escapedTeam =
+        '"${teamName.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
+    final uri = Uri.parse('${SupabaseConfig.url}/rest/v1/cricket_matches').replace(
+      queryParameters: {
+        'select':
+            'match_id,match_date,match_type,winner,teams,season,event_name,full_data',
+        'teams': 'cs.{$escapedTeam}',
+        'order': 'match_date.desc',
+        'limit': '500',
+        'offset': '$offset',
+      },
+    );
+    final response = await http.get(
+      uri,
+      headers: {
+        'apikey': SupabaseConfig.publishableKey,
+        'Accept': 'application/json',
+      },
+    );
+    if (response.statusCode != 200) {
+      throw StateError('Team match request returned ${response.statusCode}.');
+    }
+    final page = (jsonDecode(response.body) as List<dynamic>)
+        .cast<Map<String, dynamic>>();
+    rows.addAll(page);
+    if (page.length < 500) break;
+    offset += 500;
+  }
+
+  final analytics = TeamAnalytics();
+  for (final row in rows) {
+    final fullData = row['full_data'];
+    if (fullData is! Map<String, dynamic>) continue;
+    final info = fullData['info'];
+    if (info is! Map<String, dynamic>) continue;
+    final matchTeams = (info['teams'] as List<dynamic>? ?? const [])
+        .map((value) => value.toString())
+        .toList();
+    if (!matchTeams.contains(teamName)) continue;
+    analytics.addMatch(
+      teamName: teamName,
+      matchId: row['match_id']?.toString() ?? '',
+      matchDate: row['match_date']?.toString(),
+      winner: row['winner']?.toString(),
+      teams: matchTeams,
+      season: row['season']?.toString() ?? info['season']?.toString(),
+      tournament:
+          row['event_name']?.toString() ??
+          (info['event'] is Map ? info['event']['name']?.toString() : null),
+      fullData: fullData,
+    );
+  }
+  return analytics;
+}
+
 class TeamProfileScreen extends StatefulWidget {
   const TeamProfileScreen({
     super.key,
@@ -27,75 +87,15 @@ class TeamProfileScreen extends StatefulWidget {
 }
 
 class _TeamProfileScreenState extends State<TeamProfileScreen> {
-  late final Future<_TeamAnalytics> _analytics = _loadAnalytics();
+  late final Future<TeamAnalytics> _analytics = _loadAnalytics();
   String _formatFilter = 'All formats';
   String _seasonFilter = 'All seasons';
   String _tournamentFilter = 'All tournaments';
   DateTimeRange? _dateRange;
 
-  Future<_TeamAnalytics> _loadAnalytics() async {
-    if (!SupabaseConfig.isConfigured) return _TeamAnalytics();
-    final rows = <Map<String, dynamic>>[];
-    var offset = 0;
-    while (true) {
-      final uri = Uri.parse('${SupabaseConfig.url}/rest/v1/cricket_matches')
-          .replace(
-            queryParameters: {
-              'select':
-                  'match_id,match_date,match_type,winner,teams,season,event_name,full_data',
-              'teams': 'cs.{${_quote(widget.teamName)}}',
-              'order': 'match_date.desc',
-              'limit': '500',
-              'offset': '$offset',
-            },
-          );
-      final response = await http.get(
-        uri,
-        headers: {
-          'apikey': SupabaseConfig.publishableKey,
-          'Accept': 'application/json',
-        },
-      );
-      if (response.statusCode != 200) {
-        throw StateError('Team match request returned ${response.statusCode}.');
-      }
-      final page = (jsonDecode(response.body) as List<dynamic>)
-          .cast<Map<String, dynamic>>();
-      rows.addAll(page);
-      if (page.length < 500) break;
-      offset += 500;
-    }
+  Future<TeamAnalytics> _loadAnalytics() => loadTeamAnalytics(widget.teamName);
 
-    final analytics = _TeamAnalytics();
-    for (final row in rows) {
-      final fullData = row['full_data'];
-      if (fullData is! Map<String, dynamic>) continue;
-      final info = fullData['info'];
-      if (info is! Map<String, dynamic>) continue;
-      final matchTeams = (info['teams'] as List<dynamic>? ?? const [])
-          .map((value) => value.toString())
-          .toList();
-      if (!matchTeams.contains(widget.teamName)) continue;
-      analytics.addMatch(
-        teamName: widget.teamName,
-        matchId: row['match_id']?.toString() ?? '',
-        matchDate: row['match_date']?.toString(),
-        winner: row['winner']?.toString(),
-        teams: matchTeams,
-        season: row['season']?.toString() ?? info['season']?.toString(),
-        tournament:
-            row['event_name']?.toString() ??
-            (info['event'] is Map ? info['event']['name']?.toString() : null),
-        fullData: fullData,
-      );
-    }
-    return analytics;
-  }
-
-  String _quote(String value) =>
-      '"${value.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
-
-  Widget _filterPanel(_TeamAnalytics data) {
+  Widget _filterPanel(TeamAnalytics data) {
     final seasons = data.seasons;
     final tournaments = data.tournaments;
     return Container(
@@ -223,7 +223,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
       title: const Text('Team profile', style: TextStyle(fontSize: 15)),
     ),
     body: SafeArea(
-      child: FutureBuilder<_TeamAnalytics>(
+      child: FutureBuilder<TeamAnalytics>(
         future: _analytics,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
@@ -232,7 +232,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
             );
           }
           if (snapshot.hasError) return _error(snapshot.error.toString());
-          final allData = snapshot.data ?? _TeamAnalytics();
+          final allData = snapshot.data ?? TeamAnalytics();
           final data = allData.filtered(
             format: _formatFilter,
             season: _seasonFilter,
@@ -363,7 +363,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
     ),
   );
 
-  Widget _heroCard(_TeamAnalytics data) => Container(
+  Widget _heroCard(TeamAnalytics data) => Container(
     padding: const EdgeInsets.all(19),
     decoration: BoxDecoration(
       gradient: const LinearGradient(
@@ -623,7 +623,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
   );
 }
 
-class _TeamAnalytics {
+class TeamAnalytics {
   final Set<String> matchIds = {};
   final Set<String> formats = {};
   final List<TeamMatchSummary> recentMatches = [];
@@ -657,13 +657,13 @@ class _TeamAnalytics {
   List<String> get tournaments =>
       recentMatches.map((match) => match.tournament).toSet().toList()..sort();
 
-  _TeamAnalytics filtered({
+  TeamAnalytics filtered({
     required String format,
     required String season,
     required String tournament,
     required DateTimeRange? dateRange,
   }) {
-    final result = _TeamAnalytics();
+    final result = TeamAnalytics();
     for (final match in recentMatches) {
       if (format != 'All formats' && match.format != format) continue;
       if (season != 'All seasons' && match.season != season) continue;

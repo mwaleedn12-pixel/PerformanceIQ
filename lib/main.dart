@@ -9,6 +9,7 @@ import 'models/player_record.dart';
 import 'models/match_record.dart';
 import 'player_profile_screen.dart';
 import 'player_comparison_screen.dart';
+import 'team_comparison_screen.dart';
 import 'match_detail_screen.dart';
 
 bool supabaseAvailable = false;
@@ -273,6 +274,23 @@ class _AuthScreenState extends State<AuthScreen> {
         players: players,
         firstPlayer: first,
         secondPlayer: second,
+      ),
+    ));
+  }
+
+  void _openTeamComparison() {
+    final teams = _availableTeams;
+    if (teams.length < 2) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('At least two team records are needed to compare.')),
+      );
+      return;
+    }
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => TeamComparisonScreen(
+        teams: teams,
+        firstTeam: teams.first,
+        secondTeam: teams.firstWhere((team) => team != teams.first),
       ),
     ));
   }
@@ -815,6 +833,7 @@ class _AuthScreenState extends State<AuthScreen> {
       const SizedBox(height: 16),
       Row(children: [
         const Expanded(child: Text('Explore teams', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -.8))),
+        IconButton(tooltip: 'Compare teams', onPressed: _openTeamComparison, icon: const Icon(Icons.compare_arrows_rounded, color: Color(0xFFB9F36A))),
         if (_remotePlayers != null) const _SourceBadge(),
       ]),
       const SizedBox(height: 6),

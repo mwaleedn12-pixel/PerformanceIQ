@@ -105,7 +105,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
           .map((entry) => entry.key)
           .toSet();
       stats.recentPerformances.add(
-        stats._addMatch(
+        stats.addMatch(
           fullData,
           widget.player.name,
           matchDate: row['match_date']?.toString(),
@@ -1159,7 +1159,7 @@ class PlayerFormatStats {
   String get bestFigures =>
       bestBowlingRuns == null ? '—' : '$bestBowlingWickets/$bestBowlingRuns';
 
-  PlayerMatchPerformance _addMatch(
+  PlayerMatchPerformance addMatch(
     Map<String, dynamic> fullData,
     String name, {
     required String? matchDate,

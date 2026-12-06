@@ -8,6 +8,7 @@ import 'team_profile_screen.dart';
 import 'models/player_record.dart';
 import 'models/match_record.dart';
 import 'player_profile_screen.dart';
+import 'player_comparison_screen.dart';
 import 'match_detail_screen.dart';
 
 bool supabaseAvailable = false;
@@ -254,6 +255,25 @@ class _AuthScreenState extends State<AuthScreen> {
   void _openMatchDetails(MatchRecord match) {
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => MatchDetailScreen(match: match),
+    ));
+  }
+
+  void _openPlayerComparison() {
+    final players = _directoryPlayers;
+    if (players.length < 2) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('At least two player records are needed to compare.')),
+      );
+      return;
+    }
+    final first = players.first;
+    final second = players.firstWhere((player) => player.name != first.name);
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => PlayerComparisonScreen(
+        players: players,
+        firstPlayer: first,
+        secondPlayer: second,
+      ),
     ));
   }
 
@@ -583,7 +603,7 @@ class _AuthScreenState extends State<AuthScreen> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _exploreModeSwitch(),
       const SizedBox(height: 16),
-      Row(children: [const Expanded(child: Text('Explore players', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -.8))), if (_remotePlayers == null) const _SampleBadge() else const _SourceBadge()]),
+      Row(children: [const Expanded(child: Text('Explore players', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -.8))), IconButton(tooltip: 'Compare players', onPressed: _openPlayerComparison, icon: const Icon(Icons.compare_arrows_rounded, color: Color(0xFFB9F36A))), if (_remotePlayers == null) const _SampleBadge() else const _SourceBadge()]),
       const SizedBox(height: 6),
       const Text('Find a player by name, team, role, or playing style.', style: TextStyle(color: Color(0xFF9AA69F), height: 1.45)),
       const SizedBox(height: 19),

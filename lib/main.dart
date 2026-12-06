@@ -85,6 +85,9 @@ class _AuthScreenState extends State<AuthScreen> {
   int _selectedSection = 0;
   bool _showTeams = false;
   bool _showMatches = false;
+  bool _showHistory = false;
+  String _historySeason = 'All seasons';
+  String _historyEvent = 'All tournaments';
   String _playerCountry = 'All countries';
   String _playerRole = 'All roles';
   String _battingStyle = 'Any batting style';
@@ -254,13 +257,17 @@ class _AuthScreenState extends State<AuthScreen> {
     ));
   }
 
-  void _selectExploreMode({required bool teams, required bool matches}) {
+  void _selectExploreMode({required bool teams, required bool matches, bool history = false}) {
     setState(() {
       _showTeams = teams;
       _showMatches = matches;
+      _showHistory = history;
     });
-    if (matches && _directoryMatches == null && !_loadingMatches) {
+    if ((matches || history) && _directoryMatches == null && !_loadingMatches) {
       _loadMatchDirectory();
+    }
+    if (history && _remotePlayers == null && !_loadingPlayers && supabaseAvailable) {
+      _loadCricketData();
     }
   }
 
@@ -571,6 +578,7 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget _playerDirectory() {
     if (_showTeams) return _teamDirectory();
     if (_showMatches) return _matchDirectory();
+    if (_showHistory) return _historicalStats();
     final players = _filteredPlayers;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _exploreModeSwitch(),
@@ -633,12 +641,12 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget _exploreModeSwitch() => Row(children: [
     Expanded(child: ChoiceChip(
       label: const Center(child: Text('Players')),
-      selected: !_showTeams && !_showMatches,
+      selected: !_showTeams && !_showMatches && !_showHistory,
       onSelected: (_) => _selectExploreMode(teams: false, matches: false),
       showCheckmark: false,
       selectedColor: const Color(0xFF263525),
       backgroundColor: const Color(0xFF121917),
-      labelStyle: TextStyle(color: !_showTeams ? const Color(0xFFB9F36A) : const Color(0xFF9AA69F), fontWeight: FontWeight.w700),
+      labelStyle: TextStyle(color: !_showTeams && !_showMatches && !_showHistory ? const Color(0xFFB9F36A) : const Color(0xFF9AA69F), fontWeight: FontWeight.w700),
       side: const BorderSide(color: Color(0xFF29332F)),
     )),
     const SizedBox(width: 9),
@@ -663,7 +671,121 @@ class _AuthScreenState extends State<AuthScreen> {
       labelStyle: TextStyle(color: _showMatches ? const Color(0xFFB9F36A) : const Color(0xFF9AA69F), fontWeight: FontWeight.w700),
       side: const BorderSide(color: Color(0xFF29332F)),
     )),
+    const SizedBox(width: 9),
+    Expanded(child: ChoiceChip(
+      label: const Center(child: Text('History')),
+      selected: _showHistory,
+      onSelected: (_) => _selectExploreMode(teams: false, matches: false, history: true),
+      showCheckmark: false,
+      selectedColor: const Color(0xFF263525),
+      backgroundColor: const Color(0xFF121917),
+      labelStyle: TextStyle(color: _showHistory ? const Color(0xFFB9F36A) : const Color(0xFF9AA69F), fontWeight: FontWeight.w700),
+      side: const BorderSide(color: Color(0xFF29332F)),
+    )),
   ]);
+
+  Widget _historicalStats() {
+    final sourceMatches = _directoryMatches ?? _remoteMatches ?? const <MatchRecord>[];
+    final seasons = ['All seasons', ...sourceMatches.map((match) => match.season).whereType<String>().where((value) => value.isNotEmpty).toSet().toList()..sort()];
+    final tournaments = ['All tournaments', ...sourceMatches.map((match) => match.eventName).whereType<String>().where((value) => value.isNotEmpty).toSet().toList()..sort()];
+    final season = seasons.contains(_historySeason) ? _historySeason : 'All seasons';
+    final tournament = tournaments.contains(_historyEvent) ? _historyEvent : 'All tournaments';
+    final query = _playerSearchController.text.trim().toLowerCase();
+    final players = _directoryPlayers.where((player) => query.isEmpty || [player.name, player.country, player.role, player.team, ...player.teams].whereType<String>().any((value) => value.toLowerCase().contains(query))).toList();
+    final teams = _availableTeams.where((team) => query.isEmpty || team.toLowerCase().contains(query)).toList();
+    final matches = sourceMatches.where((match) {
+      final fields = [...match.teams, match.matchType, match.eventName, match.venue, match.season, match.winner, match.matchDate].whereType<String>();
+      return (query.isEmpty || fields.any((field) => field.toLowerCase().contains(query))) &&
+          (season == 'All seasons' || match.season == season) &&
+          (tournament == 'All tournaments' || match.eventName == tournament);
+    }).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _exploreModeSwitch(),
+      const SizedBox(height: 17),
+      Row(children: [const Expanded(child: Text('Historical statistics', style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800, letterSpacing: -.7))), if (_directoryMatches != null) const _SourceBadge()]),
+      const SizedBox(height: 6),
+      const Text('Search the imported archive by player, team, match, season or tournament.', style: TextStyle(color: Color(0xFF9AA69F), height: 1.45)),
+      const SizedBox(height: 16),
+      TextField(
+        controller: _playerSearchController,
+        onChanged: (_) => setState(() {}),
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(
+          hintText: 'Player, team, venue or tournament',
+          prefixIcon: const Icon(Icons.search_rounded),
+          suffixIcon: _playerSearchController.text.isEmpty ? null : IconButton(onPressed: () { _playerSearchController.clear(); setState(() {}); }, icon: const Icon(Icons.close_rounded)),
+        ),
+      ),
+      const SizedBox(height: 11),
+      Wrap(spacing: 9, runSpacing: 8, children: [
+        _historyFilter('Season', season, seasons, (value) => setState(() => _historySeason = value)),
+        _historyFilter('Tournament', tournament, tournaments, (value) => setState(() => _historyEvent = value)),
+      ]),
+      const SizedBox(height: 15),
+      Row(children: [
+        Expanded(child: _historyStat(_remotePlayers == null ? '—' : '${_remotePlayers!.length}', 'PLAYERS')),
+        const SizedBox(width: 8), Expanded(child: _historyStat('${_availableTeams.length}', 'TEAMS')),
+        const SizedBox(width: 8), Expanded(child: _historyStat(_directoryMatches == null ? '—' : '${_directoryMatches!.length}', 'MATCHES')),
+      ]),
+      if (_loadingPlayers || _loadingMatches) ...[const SizedBox(height: 12), const LinearProgressIndicator(minHeight: 2, color: Color(0xFFB9F36A))],
+      if (_playerLoadError != null || _matchLoadError != null) ...[
+        const SizedBox(height: 10),
+        Material(color: const Color(0xFF2A2016), borderRadius: BorderRadius.circular(10), child: ListTile(dense: true, title: const Text('Some historical data could not load', style: TextStyle(fontSize: 12)), subtitle: Text(_matchLoadError ?? _playerLoadError!, style: const TextStyle(fontSize: 10)), trailing: IconButton(onPressed: () { if (_directoryMatches == null) _loadMatchDirectory(); if (_remotePlayers == null) _loadCricketData(); }, icon: const Icon(Icons.refresh_rounded)))),
+      ],
+      const SizedBox(height: 17),
+      _historySectionTitle('Players', players.length),
+      if (players.isEmpty) _historyEmpty('No players match this search.') else ...players.take(12).map(_playerCard),
+      const SizedBox(height: 8),
+      _historySectionTitle('Teams', teams.length),
+      if (teams.isEmpty) _historyEmpty('No teams match this search.') else ...teams.take(12).map(_historyTeamCard),
+      const SizedBox(height: 8),
+      _historySectionTitle('Matches', matches.length),
+      if (matches.isEmpty) _historyEmpty(_directoryMatches == null ? 'Connect Supabase to browse the full match archive.' : 'No matches match these filters.')
+      else ...matches.take(40).map((match) => Padding(padding: const EdgeInsets.only(bottom: 9), child: _matchDataRow(match))),
+      if (matches.length > 40) Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Center(child: Text('Showing 40 of ${matches.length} matches. Refine your search to narrow the archive.', textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF718078), fontSize: 11)))),
+      Padding(padding: const EdgeInsets.only(top: 8), child: Text(
+        _directoryMatches == null
+            ? 'Player and team examples may be sample data. Connect Supabase to browse the complete archive.'
+            : 'Match source: Cricsheet · ODC-By 1.0. Player directory: ${_remotePlayers == null ? 'sample fallback' : 'Cricsheet'}. Coverage depends on imported records.',
+        style: const TextStyle(fontSize: 10, color: Color(0xFF718078)),
+      )),
+    ]);
+  }
+
+  Widget _historyFilter(String label, String value, List<String> options, ValueChanged<String> onChanged) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11),
+        decoration: BoxDecoration(color: const Color(0xFF121917), borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0xFF29332F))),
+        child: DropdownButton<String>(
+          value: value,
+          underline: const SizedBox.shrink(),
+          dropdownColor: const Color(0xFF17201B),
+          style: const TextStyle(color: Color(0xFFDAE2DB), fontSize: 11),
+          items: options.map((option) => DropdownMenuItem(value: option, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 190), child: Text('$label: $option', overflow: TextOverflow.ellipsis)))).toList(),
+          onChanged: (next) { if (next != null) onChanged(next); },
+        ),
+      );
+
+  Widget _historyStat(String value, String label) => Container(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+        decoration: BoxDecoration(color: const Color(0xFF121917), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFF29332F))),
+        child: Column(children: [Text(value, style: const TextStyle(color: Color(0xFFB9F36A), fontWeight: FontWeight.w800, fontSize: 16)), const SizedBox(height: 3), Text(label, style: const TextStyle(color: Color(0xFF718078), fontSize: 8, fontWeight: FontWeight.w700, letterSpacing: .7))]),
+      );
+
+  Widget _historySectionTitle(String title, int count) => Padding(
+        padding: const EdgeInsets.only(bottom: 9),
+        child: Row(children: [Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)), const SizedBox(width: 7), Text('$count', style: const TextStyle(fontSize: 11, color: Color(0xFF718078))), const Spacer(), if (count > 12) Text('Top 12', style: const TextStyle(fontSize: 9, color: Color(0xFF718078)))]),
+      );
+
+  Widget _historyEmpty(String label) => Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 16), child: Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF718078))));
+
+  Widget _historyTeamCard(String team) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(13),
+          onTap: () => _openTeamProfile(team),
+          child: Container(padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11), decoration: BoxDecoration(color: const Color(0xFF121917), borderRadius: BorderRadius.circular(13), border: Border.all(color: const Color(0xFF29332F))), child: Row(children: [const Icon(Icons.shield_outlined, size: 17, color: Color(0xFFB9F36A)), const SizedBox(width: 10), Expanded(child: Text(team, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700))), const Icon(Icons.chevron_right_rounded, size: 16, color: Color(0xFF718078))])),
+        ),
+      );
 
   Widget _teamDirectory() {
     final query = _playerSearchController.text.trim().toLowerCase();

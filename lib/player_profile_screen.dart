@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import 'core/supabase_config.dart';
 import 'models/player_record.dart';
+import 'pressure_performance_screen.dart';
 
 const _lime = Color(0xFFB9F36A);
 const _panel = Color(0xFF121917);
@@ -129,6 +130,14 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   String _quoteArrayValue(String value) =>
       '"${value.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
 
+  void _openPressurePerformance() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PressurePerformanceScreen(player: widget.player),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -159,6 +168,12 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
               children: [
                 _identityCard(widget.player),
                 const SizedBox(height: 20),
+                OutlinedButton.icon(
+                  onPressed: _openPressurePerformance,
+                  icon: const Icon(Icons.bolt_rounded, size: 17),
+                  label: const Text('Pressure performance'),
+                ),
+                const SizedBox(height: 15),
                 Row(
                   children: [
                     const Expanded(child: _Eyebrow('CAREER OVERVIEW')),

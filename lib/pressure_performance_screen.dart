@@ -220,6 +220,8 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
                 ],
               ),
               const SizedBox(height: 15),
+              _criticalContributionCard(stats),
+              const SizedBox(height: 12),
               _performanceCard(
                 'BATTING UNDER PRESSURE',
                 stats.pressure,
@@ -359,6 +361,146 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
       ],
     ),
   );
+
+  Widget _criticalContributionCard(_PressureAggregate stats) {
+    final battingShare = stats.pressure.battingTeamRuns == 0
+        ? null
+        : stats.pressure.runs / stats.pressure.battingTeamRuns;
+    final bowlingShare = stats.pressure.opponentPressureWickets == 0
+        ? null
+        : stats.pressure.wickets / stats.pressure.opponentPressureWickets;
+    final components = [
+      if (battingShare != null) battingShare,
+      if (bowlingShare != null) bowlingShare,
+    ];
+    final score = components.isEmpty
+        ? null
+        : components.reduce((a, b) => a + b) / components.length;
+    final smallSample =
+        stats.pressureMatches.length < 5 || stats.pressureInnings.length < 5;
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF1B2A20), Color(0xFF121917)],
+        ),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: const Color(0xFF354831)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(
+                Icons.workspace_premium_outlined,
+                size: 16,
+                color: _pressureLime,
+              ),
+              SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  'CRITICAL CONTRIBUTION ESTIMATE',
+                  style: TextStyle(
+                    color: _pressureLime,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: .7,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                score == null ? '—' : (score * 100).toStringAsFixed(0),
+                style: const TextStyle(
+                  fontSize: 32,
+                  height: 1,
+                  fontWeight: FontWeight.w900,
+                  color: _pressureLime,
+                ),
+              ),
+              const SizedBox(width: 7),
+              const Padding(
+                padding: EdgeInsets.only(bottom: 3),
+                child: Text(
+                  '/ 100 · exploratory index',
+                  style: TextStyle(fontSize: 10, color: _pressureMuted),
+                ),
+              ),
+              const Spacer(),
+              if (score != null)
+                Text(
+                  '${stats.pressureMatches.length} matches',
+                  style: const TextStyle(fontSize: 9, color: _pressureMuted),
+                ),
+            ],
+          ),
+          if (score != null) ...[
+            const SizedBox(height: 9),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(5),
+              child: LinearProgressIndicator(
+                value: score.clamp(0.0, 1.0),
+                minHeight: 5,
+                color: _pressureLime,
+                backgroundColor: const Color(0xFF29332F),
+              ),
+            ),
+          ] else ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Not enough pressure runs or credited wickets to calculate this estimate.',
+              style: TextStyle(color: _pressureMuted, fontSize: 10),
+            ),
+          ],
+          const SizedBox(height: 11),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Batting share · ${battingShare == null ? '—' : '${(battingShare * 100).toStringAsFixed(1)}%'}',
+                  style: const TextStyle(fontSize: 9, color: _pressureMuted),
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  'Bowling share · ${bowlingShare == null ? '—' : '${(bowlingShare * 100).toStringAsFixed(1)}%'}',
+                  textAlign: TextAlign.end,
+                  style: const TextStyle(fontSize: 9, color: _pressureMuted),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            smallSample
+                ? 'Small sample: ${stats.pressureMatches.length} matches / ${stats.pressureInnings.length} innings. Treat this estimate as descriptive only.'
+                : 'Sample: ${stats.pressureMatches.length} matches / ${stats.pressureInnings.length} innings.',
+            style: TextStyle(
+              fontSize: 9,
+              color: smallSample
+                  ? const Color(0xFFF1BD73)
+                  : const Color(0xFF718078),
+            ),
+          ),
+          const SizedBox(height: 7),
+          const Text(
+            'Method: average of available role shares—pressure runs scored ÷ team runs in pressure innings, and credited pressure wickets ÷ opponent wickets in pressure innings. Only selected pressure rules count. This is not a universal clutch measure.',
+            style: TextStyle(
+              fontSize: 9,
+              color: Color(0xFF718078),
+              height: 1.45,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _performanceCard(
     String title,
@@ -735,6 +877,10 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
         var legalBalls = 0;
         var playerBatted = false;
         var playerBowled = false;
+        var pressureTeamRuns = 0;
+        var pressureTeamWickets = 0;
+        var playerBattedUnderPressure = false;
+        var playerBowledUnderPressure = false;
         for (var overIndex = 0; overIndex < overs.length; overIndex++) {
           final overValue = overs[overIndex];
           if (overValue is! Map || overValue['deliveries'] is! List) continue;
@@ -773,10 +919,15 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
               if (knockoutMatch) 'Knockout',
             ];
             final pressure = reasons.isNotEmpty;
+            if (pressure) {
+              pressureTeamRuns += totalRuns;
+              pressureTeamWickets += _teamWicketCount(delivery['wickets']);
+            }
             final isBatter = batter == widget.player.name;
             final isBowler = bowler == widget.player.name;
             if (isBatter) {
               playerBatted = true;
+              if (pressure) playerBattedUnderPressure = true;
               result.all._addBatting(
                 batterRuns,
                 !extras.containsKey('wides'),
@@ -798,6 +949,7 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
             }
             if (isBowler) {
               playerBowled = true;
+              if (pressure) playerBowledUnderPressure = true;
               final conceded =
                   totalRuns -
                   _int(extras['byes']) -
@@ -858,6 +1010,12 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
         }
         if (playerBowled) {
           result.all.bowlingInnings.add('$matchId:$inningsIndex');
+        }
+        if (playerBattedUnderPressure) {
+          result.pressure.battingTeamRuns += pressureTeamRuns;
+        }
+        if (playerBowledUnderPressure) {
+          result.pressure.opponentPressureWickets += pressureTeamWickets;
         }
       }
     }
@@ -924,6 +1082,17 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
         'obstructing the field',
       }.contains(kind);
     }).length;
+  }
+
+  int _teamWicketCount(dynamic wickets) {
+    if (wickets is! List) return 0;
+    return wickets
+        .where(
+          (value) =>
+              value is Map &&
+              value['kind']?.toString().toLowerCase() != 'retired hurt',
+        )
+        .length;
   }
 
   bool _lineupContains(dynamic lineup, String name) =>
@@ -1012,6 +1181,8 @@ class _Contribution {
   int runsConceded = 0;
   int bowlingBalls = 0;
   int wickets = 0;
+  int battingTeamRuns = 0;
+  int opponentPressureWickets = 0;
   final Set<String> battingInnings = {};
   final Set<String> bowlingInnings = {};
 

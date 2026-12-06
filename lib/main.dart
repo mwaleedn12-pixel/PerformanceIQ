@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import 'core/supabase_config.dart';
+import 'team_profile_screen.dart';
 import 'models/player_record.dart';
 import 'player_profile_screen.dart';
 
@@ -80,6 +81,7 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _busy = false;
   bool _signedIn = false;
   int _selectedSection = 0;
+  bool _showTeams = false;
   String _playerCountry = 'All countries';
   String _playerRole = 'All roles';
   String _battingStyle = 'Any batting style';
@@ -229,6 +231,14 @@ class _AuthScreenState extends State<AuthScreen> {
   void _openPlayerProfile(PlayerRecord player) {
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => PlayerProfileScreen(player: player),
+    ));
+  }
+
+  void _openTeamProfile(String team) {
+    final squad = _directoryPlayers.where((player) =>
+        (player.teams.isNotEmpty ? player.teams : player.team.split(', ')).contains(team)).toList();
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => TeamProfileScreen(teamName: team, squad: squad),
     ));
   }
 
@@ -481,7 +491,7 @@ class _AuthScreenState extends State<AuthScreen> {
     return values;
   }
 
-  List<String> get _availableTeams => _sortedValues(_directoryPlayers.expand((player) => player.team.split(', ')));
+  List<String> get _availableTeams => _sortedValues(_directoryPlayers.expand((player) => player.teams.isNotEmpty ? player.teams : player.team.split(', ')));
   List<String> get _availableFormats => _sortedValues(_directoryPlayers.expand((player) => player.formats));
 
   List<String> _sortedValues(Iterable<String> input) {
@@ -490,8 +500,11 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Widget _playerDirectory() {
+    if (_showTeams) return _teamDirectory();
     final players = _filteredPlayers;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _exploreModeSwitch(),
+      const SizedBox(height: 16),
       Row(children: [const Expanded(child: Text('Explore players', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -.8))), if (_remotePlayers == null) const _SampleBadge() else const _SourceBadge()]),
       const SizedBox(height: 6),
       const Text('Find a player by name, team, role, or playing style.', style: TextStyle(color: Color(0xFF9AA69F), height: 1.45)),
@@ -545,6 +558,91 @@ class _AuthScreenState extends State<AuthScreen> {
         IconButton(tooltip: isFavorite ? 'Remove favorite' : 'Add favorite', onPressed: () => setState(() { isFavorite ? _favoritePlayers.remove(player.name) : _favoritePlayers.add(player.name); }), icon: Icon(isFavorite ? Icons.star_rounded : Icons.star_outline_rounded, color: isFavorite ? const Color(0xFFB9F36A) : const Color(0xFF718078))),
       ])),
     ));
+  }
+
+  Widget _exploreModeSwitch() => Row(children: [
+    Expanded(child: ChoiceChip(
+      label: const Center(child: Text('Players')),
+      selected: !_showTeams,
+      onSelected: (_) => setState(() => _showTeams = false),
+      showCheckmark: false,
+      selectedColor: const Color(0xFF263525),
+      backgroundColor: const Color(0xFF121917),
+      labelStyle: TextStyle(color: !_showTeams ? const Color(0xFFB9F36A) : const Color(0xFF9AA69F), fontWeight: FontWeight.w700),
+      side: const BorderSide(color: Color(0xFF29332F)),
+    )),
+    const SizedBox(width: 9),
+    Expanded(child: ChoiceChip(
+      label: const Center(child: Text('Teams')),
+      selected: _showTeams,
+      onSelected: (_) => setState(() => _showTeams = true),
+      showCheckmark: false,
+      selectedColor: const Color(0xFF263525),
+      backgroundColor: const Color(0xFF121917),
+      labelStyle: TextStyle(color: _showTeams ? const Color(0xFFB9F36A) : const Color(0xFF9AA69F), fontWeight: FontWeight.w700),
+      side: const BorderSide(color: Color(0xFF29332F)),
+    )),
+  ]);
+
+  Widget _teamDirectory() {
+    final query = _playerSearchController.text.trim().toLowerCase();
+    final teams = _availableTeams.where((team) => team.toLowerCase().contains(query)).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _exploreModeSwitch(),
+      const SizedBox(height: 16),
+      Row(children: [
+        const Expanded(child: Text('Explore teams', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -.8))),
+        if (_remotePlayers != null) const _SourceBadge(),
+      ]),
+      const SizedBox(height: 6),
+      const Text('Browse teams represented in the imported match data.', style: TextStyle(color: Color(0xFF9AA69F), height: 1.45)),
+      const SizedBox(height: 18),
+      TextField(
+        controller: _playerSearchController,
+        onChanged: (_) => setState(() {}),
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(
+          hintText: 'Search teams',
+          prefixIcon: const Icon(Icons.search_rounded),
+          suffixIcon: _playerSearchController.text.isEmpty ? null : IconButton(
+            onPressed: () { _playerSearchController.clear(); setState(() {}); },
+            icon: const Icon(Icons.close_rounded),
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+      Text('${teams.length} teams', style: const TextStyle(color: Color(0xFF9AA69F), fontSize: 12)),
+      const SizedBox(height: 10),
+      if (teams.isEmpty)
+        const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('No teams match that search.', style: TextStyle(color: Color(0xFF9AA69F)))))
+      else
+        ...teams.map((team) {
+          final squad = _directoryPlayers.where((player) =>
+              (player.teams.isNotEmpty ? player.teams : player.team.split(', ')).contains(team)).toList();
+          final formats = _sortedValues(squad.expand((player) => player.formats));
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 9),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(15),
+              onTap: () => _openTeamProfile(team),
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: const Color(0xFF121917), borderRadius: BorderRadius.circular(15), border: Border.all(color: const Color(0xFF29332F))),
+                child: Row(children: [
+                  Container(width: 42, height: 42, decoration: BoxDecoration(color: const Color(0xFF263525), borderRadius: BorderRadius.circular(13)), child: const Icon(Icons.shield_outlined, color: Color(0xFFB9F36A))),
+                  const SizedBox(width: 12),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(team, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 4),
+                    Text('${squad.length} historical players${formats.isEmpty ? '' : '  ·  ${formats.join(' / ')}'}', style: const TextStyle(fontSize: 10, color: Color(0xFF9AA69F))),
+                  ])),
+                  const Icon(Icons.chevron_right_rounded, color: Color(0xFF718078)),
+                ]),
+              ),
+            ),
+          );
+        }),
+    ]);
   }
 
   Widget _playerTag(String label) => Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4), decoration: BoxDecoration(color: const Color(0xFF1A211E), borderRadius: BorderRadius.circular(6)), child: Text(label, style: const TextStyle(fontSize: 9, color: Color(0xFF9AA69F))));

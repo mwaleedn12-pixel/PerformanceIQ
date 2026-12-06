@@ -1,0 +1,706 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+
+import 'core/supabase_config.dart';
+import 'models/player_record.dart';
+import 'player_profile_screen.dart';
+
+const _teamLime = Color(0xFFB9F36A);
+const _teamPanel = Color(0xFF121917);
+const _teamMuted = Color(0xFF9AA69F);
+const _teamLine = Color(0xFF29332F);
+
+class TeamProfileScreen extends StatefulWidget {
+  const TeamProfileScreen({
+    super.key,
+    required this.teamName,
+    required this.squad,
+  });
+
+  final String teamName;
+  final List<PlayerRecord> squad;
+
+  @override
+  State<TeamProfileScreen> createState() => _TeamProfileScreenState();
+}
+
+class _TeamProfileScreenState extends State<TeamProfileScreen> {
+  late final Future<_TeamAnalytics> _analytics = _loadAnalytics();
+
+  Future<_TeamAnalytics> _loadAnalytics() async {
+    if (!SupabaseConfig.isConfigured) return _TeamAnalytics();
+    final rows = <Map<String, dynamic>>[];
+    var offset = 0;
+    while (true) {
+      final uri = Uri.parse('${SupabaseConfig.url}/rest/v1/cricket_matches')
+          .replace(
+            queryParameters: {
+              'select': 'match_id,match_date,match_type,winner,teams,full_data',
+              'teams': 'cs.{${_quote(widget.teamName)}}',
+              'order': 'match_date.desc',
+              'limit': '500',
+              'offset': '$offset',
+            },
+          );
+      final response = await http.get(
+        uri,
+        headers: {
+          'apikey': SupabaseConfig.publishableKey,
+          'Accept': 'application/json',
+        },
+      );
+      if (response.statusCode != 200) {
+        throw StateError('Team match request returned ${response.statusCode}.');
+      }
+      final page = (jsonDecode(response.body) as List<dynamic>)
+          .cast<Map<String, dynamic>>();
+      rows.addAll(page);
+      if (page.length < 500) break;
+      offset += 500;
+    }
+
+    final analytics = _TeamAnalytics();
+    for (final row in rows) {
+      final fullData = row['full_data'];
+      if (fullData is! Map<String, dynamic>) continue;
+      final info = fullData['info'];
+      if (info is! Map<String, dynamic>) continue;
+      final matchTeams = (info['teams'] as List<dynamic>? ?? const [])
+          .map((value) => value.toString())
+          .toList();
+      if (!matchTeams.contains(widget.teamName)) continue;
+      analytics.addMatch(
+        teamName: widget.teamName,
+        matchId: row['match_id']?.toString() ?? '',
+        matchDate: row['match_date']?.toString(),
+        winner: row['winner']?.toString(),
+        teams: matchTeams,
+        fullData: fullData,
+      );
+    }
+    return analytics;
+  }
+
+  String _quote(String value) =>
+      '"${value.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      backgroundColor: const Color(0xFF090E0D),
+      title: const Text('Team profile', style: TextStyle(fontSize: 15)),
+    ),
+    body: SafeArea(
+      child: FutureBuilder<_TeamAnalytics>(
+        future: _analytics,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(
+              child: CircularProgressIndicator(color: _teamLime),
+            );
+          }
+          if (snapshot.hasError) return _error(snapshot.error.toString());
+          final data = snapshot.data ?? _TeamAnalytics();
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 30),
+            children: [
+              _heroCard(data),
+              const SizedBox(height: 22),
+              const _TeamEyebrow('MATCH RECORD'),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 9,
+                runSpacing: 9,
+                children: [
+                  _statTile(
+                    'Played',
+                    '${data.matches}',
+                    Icons.sports_cricket_rounded,
+                  ),
+                  _statTile('Won', '${data.wins}', Icons.emoji_events_outlined),
+                  _statTile(
+                    'Lost',
+                    '${data.losses}',
+                    Icons.trending_down_rounded,
+                  ),
+                  _statTile(
+                    'Tied',
+                    '${data.ties}',
+                    Icons.compare_arrows_rounded,
+                  ),
+                  _statTile(
+                    'No result',
+                    '${data.noResults}',
+                    Icons.remove_circle_outline,
+                  ),
+                  _statTile('Win rate', data.winRate, Icons.insights_outlined),
+                ],
+              ),
+              const SizedBox(height: 22),
+              const _TeamEyebrow('SCORING & BOWLING'),
+              const SizedBox(height: 10),
+              _metricPanel([
+                _TeamMetric(
+                  'Runs scored',
+                  '${data.runsScored}',
+                  Icons.north_east_rounded,
+                ),
+                _TeamMetric(
+                  'Avg per innings',
+                  data.averageScored,
+                  Icons.show_chart_rounded,
+                ),
+                _TeamMetric(
+                  'Runs conceded',
+                  '${data.runsConceded}',
+                  Icons.south_east_rounded,
+                ),
+                _TeamMetric(
+                  'Avg conceded',
+                  data.averageConceded,
+                  Icons.speed_rounded,
+                ),
+                _TeamMetric(
+                  'Bowler-credited wickets',
+                  '${data.wicketsTaken}',
+                  Icons.sports_handball_outlined,
+                ),
+                _TeamMetric(
+                  'Wickets lost',
+                  '${data.wicketsLost}',
+                  Icons.logout_rounded,
+                ),
+              ]),
+              const SizedBox(height: 22),
+              const _TeamEyebrow('RECENT RESULTS'),
+              const SizedBox(height: 10),
+              if (data.recentMatches.isEmpty)
+                _emptyCard(
+                  'No match results found for this team in the imported data.',
+                )
+              else
+                ...data.recentMatches.take(8).map(_matchCard),
+              const SizedBox(height: 22),
+              Row(
+                children: [
+                  const Expanded(
+                    child: _TeamEyebrow('HISTORICAL PLAYER DIRECTORY'),
+                  ),
+                  Text(
+                    '${widget.squad.length} players',
+                    style: const TextStyle(color: _teamMuted, fontSize: 10),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (widget.squad.isEmpty)
+                _emptyCard(
+                  'No squad players are linked in the imported player directory.',
+                )
+              else ...[
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 9),
+                  child: Text(
+                    'Players associated with this team across the imported seasons; this is not a current squad list.',
+                    style: TextStyle(color: _teamMuted, fontSize: 10),
+                  ),
+                ),
+                ...widget.squad.map(_squadCard),
+              ],
+              const SizedBox(height: 12),
+              const Text(
+                'Source: Cricsheet · historical records in the imported dataset · ODC-By 1.0. Win rate uses matches with a decisive result; ties and no-results are excluded.',
+                style: TextStyle(
+                  color: Color(0xFF718078),
+                  fontSize: 10,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+
+  Widget _heroCard(_TeamAnalytics data) => Container(
+    padding: const EdgeInsets.all(19),
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(
+        colors: [Color(0xFF243622), Color(0xFF17221A)],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: const Color(0xFF405738)),
+    ),
+    child: Row(
+      children: [
+        Container(
+          width: 54,
+          height: 54,
+          decoration: BoxDecoration(
+            color: const Color(0xFF344A2D),
+            borderRadius: BorderRadius.circular(17),
+          ),
+          child: const Icon(Icons.shield_rounded, color: _teamLime, size: 28),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                widget.teamName,
+                style: const TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                '${data.matches} imported matches · ${data.formatsLabel}',
+                style: const TextStyle(color: _teamMuted, fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _statTile(String label, String value, IconData icon) => SizedBox(
+    width: 112,
+    child: Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: _teamPanel,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _teamLine),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 15, color: _teamLime),
+          const SizedBox(height: 9),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 3),
+          Text(label, style: const TextStyle(color: _teamMuted, fontSize: 9)),
+        ],
+      ),
+    ),
+  );
+
+  Widget _metricPanel(List<_TeamMetric> metrics) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: _teamPanel,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: _teamLine),
+    ),
+    child: Wrap(
+      spacing: 6,
+      runSpacing: 14,
+      children: metrics
+          .map(
+            (metric) => SizedBox(
+              width: 145,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(metric.icon, size: 15, color: _teamLime),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          metric.value,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          metric.label,
+                          style: const TextStyle(
+                            fontSize: 9,
+                            color: _teamMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          )
+          .toList(),
+    ),
+  );
+
+  Widget _matchCard(TeamMatchSummary match) => Container(
+    margin: const EdgeInsets.only(bottom: 8),
+    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+    decoration: BoxDecoration(
+      color: _teamPanel,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: _teamLine),
+    ),
+    child: Row(
+      children: [
+        Icon(
+          match.result == 'WON'
+              ? Icons.check_circle_outline
+              : Icons.sports_cricket_rounded,
+          color: match.result == 'WON' ? _teamLime : _teamMuted,
+          size: 18,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${match.result} · ${match.opponent}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${match.dateLabel}  ·  ${match.format}',
+                style: const TextStyle(color: _teamMuted, fontSize: 9),
+              ),
+            ],
+          ),
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(
+              match.teamScore,
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+            ),
+            Text(
+              'opp ${match.opponentScore}',
+              style: const TextStyle(color: _teamMuted, fontSize: 9),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Widget _squadCard(PlayerRecord player) => Container(
+    margin: const EdgeInsets.only(bottom: 7),
+    decoration: BoxDecoration(
+      color: _teamPanel,
+      borderRadius: BorderRadius.circular(13),
+      border: Border.all(color: _teamLine),
+    ),
+    child: ListTile(
+      dense: true,
+      leading: CircleAvatar(
+        radius: 17,
+        backgroundColor: const Color(0xFF263525),
+        child: Text(
+          player.initials,
+          style: const TextStyle(
+            color: _teamLime,
+            fontSize: 10,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+      title: Text(
+        player.name,
+        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+      ),
+      subtitle: Text(
+        [player.role, player.country].whereType<String>().join(' · '),
+        style: const TextStyle(fontSize: 9, color: _teamMuted),
+      ),
+      trailing: const Icon(
+        Icons.chevron_right_rounded,
+        color: _teamMuted,
+        size: 18,
+      ),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PlayerProfileScreen(player: player),
+        ),
+      ),
+    ),
+  );
+
+  Widget _emptyCard(String message) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      color: _teamPanel,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: _teamLine),
+    ),
+    child: Text(
+      message,
+      style: const TextStyle(color: _teamMuted, fontSize: 11),
+    ),
+  );
+
+  Widget _error(String message) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.cloud_off_rounded, color: _teamMuted, size: 32),
+          const SizedBox(height: 12),
+          const Text(
+            'Could not load team analytics',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: _teamMuted, fontSize: 11),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () => setState(() {}),
+            icon: const Icon(Icons.refresh_rounded),
+            label: const Text('Retry'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _TeamAnalytics {
+  final Set<String> matchIds = {};
+  final Set<String> formats = {};
+  final List<TeamMatchSummary> recentMatches = [];
+  int wins = 0;
+  int losses = 0;
+  int ties = 0;
+  int noResults = 0;
+  int runsScored = 0;
+  int runsConceded = 0;
+  int scoringInnings = 0;
+  int concedingInnings = 0;
+  int wicketsTaken = 0;
+  int wicketsLost = 0;
+
+  int get matches => matchIds.length;
+  String get winRate => wins + losses == 0
+      ? '—'
+      : '${(wins * 100 / (wins + losses)).toStringAsFixed(1)}%';
+  String get averageScored => scoringInnings == 0
+      ? '—'
+      : (runsScored / scoringInnings).toStringAsFixed(1);
+  String get averageConceded => concedingInnings == 0
+      ? '—'
+      : (runsConceded / concedingInnings).toStringAsFixed(1);
+  String get formatsLabel => formats.isEmpty
+      ? 'No match data'
+      : (formats.toList()..sort()).join(' · ');
+
+  void addMatch({
+    required String teamName,
+    required String matchId,
+    required String? matchDate,
+    required String? winner,
+    required List<String> teams,
+    required Map<String, dynamic> fullData,
+  }) {
+    if (!matchIds.add(matchId)) return;
+    final info = fullData['info'];
+    final format = info is Map
+        ? info['match_type']?.toString() ?? 'Unknown'
+        : 'Unknown';
+    final outcome = info is Map && info['outcome'] is Map
+        ? info['outcome'] as Map
+        : const <dynamic, dynamic>{};
+    final outcomeType = outcome['result']?.toString().toLowerCase() ?? '';
+    formats.add(format);
+    if (winner == teamName) {
+      wins++;
+    } else if (winner != null && winner.isNotEmpty) {
+      losses++;
+    } else if (outcomeType.contains('tie') || outcomeType.contains('draw')) {
+      ties++;
+    } else {
+      noResults++;
+    }
+
+    var ownRuns = 0;
+    var ownWickets = 0;
+    var opponentRuns = 0;
+    var opponentWickets = 0;
+    final innings = fullData['innings'];
+    if (innings is List) {
+      for (final item in innings) {
+        if (item is! Map<String, dynamic>) continue;
+        final battingTeam = item['team']?.toString();
+        final overs = item['overs'];
+        if (overs is! List) continue;
+        var inningRuns = 0;
+        var inningWickets = 0;
+        for (final over in overs) {
+          if (over is! Map<String, dynamic> || over['deliveries'] is! List) {
+            continue;
+          }
+          for (final delivery in over['deliveries'] as List) {
+            if (delivery is! Map<String, dynamic>) continue;
+            final runs = delivery['runs'];
+            if (runs is Map) {
+              inningRuns += (runs['total'] as num?)?.toInt() ?? 0;
+            }
+            final wickets = delivery['wickets'];
+            if (wickets is List) {
+              inningWickets += wickets
+                  .where(
+                    (wicket) =>
+                        wicket is! Map || wicket['kind'] != 'retired hurt',
+                  )
+                  .length;
+            }
+          }
+        }
+        if (battingTeam == teamName) {
+          scoringInnings++;
+          runsScored += inningRuns;
+          ownRuns += inningRuns;
+          ownWickets += inningWickets;
+          wicketsLost += inningWickets;
+        } else if (teams.contains(battingTeam)) {
+          concedingInnings++;
+          runsConceded += inningRuns;
+          opponentRuns += inningRuns;
+          opponentWickets += inningWickets;
+        }
+      }
+    }
+    // Opponent wickets lost are the team's bowler-credit wickets, excluding
+    // dismissals that are not credited to the bowler.
+    wicketsTaken += _creditedWickets(fullData, teamName);
+    recentMatches.add(
+      TeamMatchSummary(
+        date: matchDate,
+        opponent: teams.where((team) => team != teamName).join(' · '),
+        format: format,
+        result: winner == teamName
+            ? 'WON'
+            : winner != null
+            ? 'LOST'
+            : (outcomeType.contains('tie') || outcomeType.contains('draw'))
+            ? 'TIED'
+            : 'NO RESULT',
+        teamScore: '$ownRuns/$ownWickets',
+        opponentScore: '$opponentRuns/$opponentWickets',
+      ),
+    );
+  }
+
+  int _creditedWickets(Map<String, dynamic> fullData, String teamName) {
+    final info = fullData['info'];
+    final players = info is Map ? info['players'] : null;
+    final fieldingNames = <String>{};
+    if (players is Map) {
+      for (final entry in players.entries) {
+        if (entry.key == teamName && entry.value is List) {
+          fieldingNames.addAll(
+            (entry.value as List).map((name) => name.toString()),
+          );
+        }
+      }
+    }
+    var total = 0;
+    final innings = fullData['innings'];
+    if (innings is! List) return total;
+    for (final item in innings) {
+      if (item is! Map<String, dynamic> || item['team'] == teamName) continue;
+      final overs = item['overs'];
+      if (overs is! List) continue;
+      for (final over in overs) {
+        if (over is! Map<String, dynamic> || over['deliveries'] is! List) {
+          continue;
+        }
+        for (final delivery in over['deliveries'] as List) {
+          if (delivery is! Map<String, dynamic>) continue;
+          final bowler = delivery['bowler']?.toString();
+          if (!fieldingNames.contains(bowler)) continue;
+          final wickets = delivery['wickets'];
+          if (wickets is! List) continue;
+          for (final wicket in wickets) {
+            if (wicket is! Map) continue;
+            final kind = wicket['kind']?.toString().toLowerCase();
+            if (!const {
+              'run out',
+              'retired hurt',
+              'retired out',
+              'obstructing the field',
+            }.contains(kind)) {
+              total++;
+            }
+          }
+        }
+      }
+    }
+    return total;
+  }
+}
+
+class TeamMatchSummary {
+  const TeamMatchSummary({
+    required this.date,
+    required this.opponent,
+    required this.format,
+    required this.result,
+    required this.teamScore,
+    required this.opponentScore,
+  });
+
+  final String? date;
+  final String opponent;
+  final String format;
+  final String result;
+  final String teamScore;
+  final String opponentScore;
+
+  String get dateLabel => date != null && date!.length >= 10
+      ? date!.substring(0, 10)
+      : 'Date unknown';
+}
+
+class _TeamMetric {
+  const _TeamMetric(this.label, this.value, this.icon);
+  final String label;
+  final String value;
+  final IconData icon;
+}
+
+class _TeamEyebrow extends StatelessWidget {
+  const _TeamEyebrow(this.label);
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    label,
+    style: const TextStyle(
+      fontSize: 10,
+      fontWeight: FontWeight.w800,
+      letterSpacing: 1.2,
+      color: _teamMuted,
+    ),
+  );
+}

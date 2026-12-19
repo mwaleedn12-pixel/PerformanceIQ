@@ -1,0 +1,7 @@
+# Player asset registry
+
+The shipped [Babar Azam portrait](https://commons.wikimedia.org/wiki/File:Babar_Azam.png) is a Pakistan Cricket on YouTube screenshot, 2018, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The PNG is unmodified. Flutter crops the display to a circle. The [Cricsheet register](https://cricsheet.org/register/people.csv) identifies the player as 8a75e999. The bundled Inter font is provided under assets/OFL.txt.
+
+Add a licensed local photo in assets/images/players/ and copy the record structure in registry.json. Keep source, license, attribution, stable ID and date. The optional thumbnail, full-body and model fields accept an asset path or authorized HTTPS URL, including public Supabase Storage. Declare new asset directories in pubspec.yaml. Supabase player_assets rows override local mappings. Use trusted, public, HTTPS assets only. Long press the photo for attribution. Missing media falls back to initials. The Flutter image cache is memory-based.
+
+tools/avatar.py generates original faceted helmeted batters with pads, gloves, bat and lit platform in three colors. Running it also regenerates launcher icons. The kit is a representative illustration. No personal likeness, scan, jersey number or animation rig is included. The local renderer supports these specific GLBs. Use model_url for a separately authorized full model and verify it in Android WebView before publishing. Drag horizontally, pinch, play or pause, reset, flip and expand in 3D view. Use Stats on slower phones.

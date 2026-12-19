@@ -1,0 +1,57 @@
+# Traceability
+
+Basis: the 44 requirements in the attached implementation brief. The referenced SRS document was absent. Status refers to the delivered scope and records limitations even where the original commit said a feature was done. Completed and tested for FR-25 covers one historical model, as prioritized in the brief.
+
+Dart paths are relative to lib with .dart omitted. MainActivity.kt is under android/app/src/main/kotlin/com/performanceiq/performance_iq. Migrations live under supabase/migrations. Local means no remote credentials are required for the core path. PSL means the bundled archive, independent of the configured backend.
+
+A = test/app_test.dart, R = test/archive_test.dart, P = test/preview_test.dart, M = tools/test_pipeline.py and historical evaluation, D = tools/test_dataset.py. Preview coverage exercises navigation and rendering. It does not verify numerical correctness or device behavior.
+
+| Requirement | Status | Sources | Checks | Dependencies | Remaining work |
+|---|---|---|---|---|---|
+| FR-01 Account and Authentication | Blocked by external configuration | main, core/account | A P | Auth, email | Test real sign-in, restoration and recovery links |
+| FR-02 User Profile | Partially implemented | main, core/account | A P | profiles | Test account sync, add profile pictures and privacy options |
+| FR-03 Home Dashboard | Partially implemented | main | P | Local | Add trends and carousel, broader personalization |
+| FR-04 Player Directory | Partially implemented | main, models/player_record | P | Local | Expand aliases and metadata, sort UI |
+| FR-05 Player Profile | Partially implemented | player_profile_screen, features/showcase, features/mesh | A P R | Local | More licensed photos, additional context filters, device profiling |
+| FR-06 Batting Analytics | Partially implemented | player_profile_screen | A R | Local | Check rare dismissals across every screen |
+| FR-07 Bowling Analytics | Partially implemented | player_profile_screen | A | Local | Reconcile all legacy formulas with imported lines |
+| FR-08 Fielding Analytics | Partially implemented | player_profile_screen | A | Local | Extend run-out and substitute fixtures |
+| FR-09 Recent Form | Partially implemented | player_profile_screen | P | Local | Custom windows and interactive rate trends |
+| FR-10 Consistency Index | Implemented but unverified | player_profile_screen, tools/bundle.py | P screen | Local | Hand-calculated variance tests, unify sample rules |
+| FR-11 Player Performance DNA | Partially implemented | player_profile_screen | P screen | Local | Add normalized radar chart |
+| FR-12 Team Directory and Profile | Partially implemented | team_profile_screen, main | R | Local | Team emblems and historical roster enrichment |
+| FR-13 Team Analytics | Partially implemented | team_profile_screen | R | Local | Venue splits, interactive trends |
+| FR-14 Match Directory and Match Details | Partially implemented | match_detail_screen, features/charts | P | Local | Partnerships, worm and shortened-game validation |
+| FR-15 Historical Statistics | Partially implemented | main, models/match_record | P search | Local | Remote lineup search and pagination |
+| FR-16 Player Comparison | Partially implemented | player_comparison_screen | P | Local | Comparative pressure and radar views |
+| FR-17 Team Comparison | Partially implemented | team_comparison_screen | P | Local | Historical comparison charts |
+| FR-18 Head-to-Head | Implemented but unverified | team_comparison_screen | R P | Local | Validate filtered head-to-head totals |
+| FR-19 Batter vs Bowler Matchup | Implemented but unverified | batter_bowler_matchup_screen | P | Local | Add scoring edge-case assertions |
+| FR-20 Match Phase Analytics | Partially implemented | match_detail_screen | A P | Local | Verify custom phase boundaries and shortened matches |
+| FR-21 Pressure Performance | Implemented but unverified | pressure_performance_screen | P | Local | Test each rule boundary with fixtures |
+| FR-22 Clutch and Critical Contribution | Implemented but unverified | pressure_performance_screen | P screen | Local | Validate contribution estimates against independent examples |
+| FR-23 Rankings and Leaderboards | Partially implemented | features/lab, core/local, features/scouting | R P | Local, RPC | Season, tournament and sample controls, podium |
+| FR-24 Search and Filters | Partially implemented | main | P | Local | Expand player aliases, suggestions and sorting |
+| FR-25 Performance Predictions | Completed and tested | ml/train_model.py, features/forecast | M P | PSL | Test future seasons, add context features |
+| FR-26 Prediction Explanation | Partially implemented | features/forecast | P | PSL | Show additional factors when modeled |
+| FR-27 What-if Simulator | Partially implemented | features/forecast | P screen | PSL | Add opponent and venue inputs after training |
+| FR-28 Team Combination Analyzer | Partially implemented | features/scouting | P screen | PSL | Add roles, eligibility and lineup persistence |
+| FR-29 Opponent Weakness Finder | Partially implemented | features/scouting | P screen | PSL | Add phase-specific weaknesses |
+| FR-30 Player Similarity Finder | Implemented but unverified | features/scouting | P screen | PSL | Test scaled distances and expand metrics |
+| FR-31 Benchmarking | Implemented but unverified | features/scouting | P screen | PSL | Test ties and additional cohorts |
+| FR-32 CSV and Excel Data Import | Partially implemented | tools/dataset.py | D | Python, openpyxl, service key for uploads | Desktop only, verify end-to-end upload |
+| FR-33 Data Cleaning and Validation | Partially implemented | tools/dataset.py, tools/import_cricsheet.py | D M | Python | Broader schemas and validation history |
+| FR-34 Auto Analytics Generation | Partially implemented | tools/lines.py, tools/bundle.py, migrations | M R | Python, SQL | Test reimports against staging |
+| FR-35 AI Match Report | Partially implemented | features/lab, match_detail_screen | A P | Local | Statistical reports only, add optional AI narrative |
+| FR-36 AI Sports Analyst Chat | Partially implemented | features/lab, supabase/functions/analyst | P R | Local, optional AI | General retrieval, quotas and provider validation |
+| FR-37 Saved Reports | Partially implemented | features/lab, core/account | P | Local, profiles | Test rename, deletion, cross-device conflict handling |
+| FR-38 Report Export and Sharing | Implemented but unverified | features/lab, MainActivity.kt | P dialog | Android | Verify print to PDF and share sheet on device |
+| FR-39 Favorites and Watchlist | Partially implemented | main, core/account | A P | Local, profiles | Dedicated watchlist, stable ID migration |
+| FR-40 Notifications | Partially implemented | main | P settings | Local | Home alerts for followed teams, no background push |
+| FR-41 Admin Data Management | Partially implemented | features/curator, migrations | None | Supabase curator | Role editing and coverage only, expand management |
+| FR-42 Data Source and Freshness | Partially implemented | main, features/curator | P | Local, SQL | Show import timestamps throughout remote UI |
+| FR-43 Error and Empty States | Partially implemented | main, features/showcase, core/archive | A P | Local | Offline failover for configured remote and broad fault tests |
+| FR-44 Settings | Partially implemented | main, core/design | P | Local | Complete light styling across analytics and privacy settings |
+
+## Android packaging evidence (2026-12-19)
+Built `build/app/outputs/flutter-apk/app-release.apk`. Android aapt confirmed com.performanceiq.performance_iq 1.0.0 (1) for arm64-v8a, armeabi-v7a and x86_64. Android apksigner verified the debug signature. APK SHA-256 is `2CCA5C1CFF75D0807F7275B1028A5A09BF91F432F16B612862A0D1EBE45964D9`.

@@ -1,3 +1,4 @@
+import 'features/lab.dart';
 import 'package:flutter/material.dart';
 
 import 'match_detail_screen.dart';
@@ -5,10 +6,10 @@ import 'models/match_record.dart';
 import 'team_profile_screen.dart'
     show TeamAnalytics, TeamMatchSummary, loadTeamAnalytics;
 
-const _teamCompareLime = Color(0xFFB9F36A);
+const _teamCompareLime = Color(0xFF00D4FF);
 const _teamCompareBlue = Color(0xFF65C9D5);
-const _teamComparePanel = Color(0xFF121917);
-const _teamCompareMuted = Color(0xFF9AA69F);
+const _teamComparePanel = Color(0xFF131C30);
+const _teamCompareMuted = Color(0xFF94A3B8);
 
 class TeamComparisonScreen extends StatefulWidget {
   const TeamComparisonScreen({
@@ -53,7 +54,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
     final selected = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF101613),
+      backgroundColor: const Color(0xFF0D1526),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -95,7 +96,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      backgroundColor: const Color(0xFF090E0D),
+      backgroundColor: const Color(0xFF080D1A),
       title: const Text('Team comparison', style: TextStyle(fontSize: 15)),
     ),
     body: SafeArea(
@@ -161,6 +162,14 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
             children: [
+              TextButton.icon(
+                onPressed: () => showReport(
+                  context,
+                  'Cricsheet • $_first vs $_second • $format / $season / $tournament • ${_dateRange ?? "all dates"}\nHead to head: $aWins – $bWins • $ties tied • $noResults no result',
+                ),
+                icon: const Icon(Icons.bookmark_add),
+                label: const Text('Save comparison'),
+              ),
               const Text(
                 'Team vs team',
                 style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800),
@@ -255,7 +264,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
               const Text(
                 'Recent form uses the latest five matches available under the selected filters. Ties and no-results are shown separately from win rate. Historical comparisons do not adjust for opponent strength or playing conditions.',
                 style: TextStyle(
-                  color: Color(0xFF718078),
+                  color: Color(0xFF94A3B8),
                   fontSize: 10,
                   height: 1.5,
                 ),
@@ -286,7 +295,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
         color: _teamComparePanel,
         borderRadius: BorderRadius.circular(15),
         border: Border.all(
-          color: first ? const Color(0xFF405738) : const Color(0xFF315259),
+          color: first ? const Color(0xFF285177) : const Color(0xFF315259),
         ),
       ),
       child: Column(
@@ -326,7 +335,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
     decoration: BoxDecoration(
       color: _teamComparePanel,
       borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xFF29332F)),
+      border: Border.all(color: const Color(0xFF263956)),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -413,16 +422,16 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
   ) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 8),
     decoration: BoxDecoration(
-      color: const Color(0xFF171F1B),
+      color: const Color(0xFF0D1526),
       borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: const Color(0xFF29332F)),
+      border: Border.all(color: const Color(0xFF263956)),
     ),
     child: DropdownButton<String>(
       value: value,
       isExpanded: true,
       underline: const SizedBox.shrink(),
-      dropdownColor: const Color(0xFF17201B),
-      style: const TextStyle(color: Color(0xFFDAE2DB), fontSize: 10),
+      dropdownColor: const Color(0xFF0D1526),
+      style: const TextStyle(color: Color(0xFFDAE6FF), fontSize: 10),
       items: options
           .map(
             (option) => DropdownMenuItem(
@@ -450,9 +459,9 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
   ) => Container(
     padding: const EdgeInsets.all(13),
     decoration: BoxDecoration(
-      color: const Color(0xFF172119),
+      color: const Color(0xFF103550),
       borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: const Color(0xFF354831)),
+      border: Border.all(color: const Color(0xFF263956)),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -511,7 +520,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
       decoration: BoxDecoration(
         color: _teamComparePanel,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF29332F)),
+        border: Border.all(color: const Color(0xFF263956)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -541,7 +550,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
               const Text(
                 'VS',
                 style: TextStyle(
-                  color: Color(0xFF718078),
+                  color: Color(0xFF94A3B8),
                   fontSize: 8,
                   fontWeight: FontWeight.w800,
                 ),
@@ -567,7 +576,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
                   value: bar(first),
                   minHeight: 4,
                   color: _teamCompareLime,
-                  backgroundColor: const Color(0xFF29332F),
+                  backgroundColor: const Color(0xFF263956),
                 ),
               ),
               const SizedBox(width: 7),
@@ -576,7 +585,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
                   value: bar(second),
                   minHeight: 4,
                   color: _teamCompareBlue,
-                  backgroundColor: const Color(0xFF29332F),
+                  backgroundColor: const Color(0xFF263956),
                 ),
               ),
             ],
@@ -595,9 +604,9 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
   ) => Container(
     padding: const EdgeInsets.all(15),
     decoration: BoxDecoration(
-      color: const Color(0xFF1A211E),
+      color: const Color(0xFF0D1526),
       borderRadius: BorderRadius.circular(15),
-      border: Border.all(color: const Color(0xFF35423A)),
+      border: Border.all(color: const Color(0xFF285177)),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -629,7 +638,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
           const SizedBox(height: 5),
           const Text(
             'No direct meetings found under these filters.',
-            style: TextStyle(fontSize: 9, color: Color(0xFF718078)),
+            style: TextStyle(fontSize: 9, color: Color(0xFF94A3B8)),
           ),
         ] else ...[
           const SizedBox(height: 10),
@@ -637,7 +646,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
           if (matches.length > 12)
             Text(
               'Showing 12 of ${matches.length} meetings.',
-              style: const TextStyle(fontSize: 9, color: Color(0xFF718078)),
+              style: const TextStyle(fontSize: 9, color: Color(0xFF94A3B8)),
             ),
         ],
       ],
@@ -673,7 +682,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
         margin: const EdgeInsets.only(top: 7),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
         decoration: BoxDecoration(
-          color: const Color(0xFF121917),
+          color: const Color(0xFF131C30),
           borderRadius: BorderRadius.circular(9),
         ),
         child: Row(
@@ -727,7 +736,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
             const Icon(
               Icons.chevron_right_rounded,
               size: 15,
-              color: Color(0xFF718078),
+              color: Color(0xFF94A3B8),
             ),
           ],
         ),
@@ -744,7 +753,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
     decoration: BoxDecoration(
       color: _teamComparePanel,
       borderRadius: BorderRadius.circular(13),
-      border: Border.all(color: const Color(0xFF29332F)),
+      border: Border.all(color: const Color(0xFF263956)),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -783,7 +792,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF1D2822),
+                    color: const Color(0xFF0D1526),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: color.withValues(alpha: .35)),
                   ),

@@ -7,7 +7,12 @@ class SupabaseConfig {
     defaultValue: 'https://xiytslnscinehqvczxux.supabase.co',
   );
 
-  static const publishableKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
+  static const publishableKey = String.fromEnvironment(
+    'SUPABASE_PUBLISHABLE_KEY',
+  );
 
-  static bool get isConfigured => publishableKey.isNotEmpty;
+  static bool get isConfigured =>
+      publishableKey.isNotEmpty &&
+      !publishableKey.startsWith('sb_secret_') &&
+      Uri.tryParse(url)?.scheme == 'https';
 }

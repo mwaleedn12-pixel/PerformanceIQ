@@ -1,17 +1,19 @@
+import 'features/lab.dart';
+import 'features/showcase.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'core/archive.dart' as http;
 
 import 'batter_bowler_matchup_screen.dart';
 import 'core/supabase_config.dart';
 import 'models/player_record.dart';
 import 'player_profile_screen.dart' show PlayerFormatStats;
 
-const _compareLime = Color(0xFFB9F36A);
+const _compareLime = Color(0xFF00D4FF);
 const _compareBlue = Color(0xFF65C9D5);
-const _comparePanel = Color(0xFF121917);
-const _compareMuted = Color(0xFF9AA69F);
+const _comparePanel = Color(0xFF131C30);
+const _compareMuted = Color(0xFF94A3B8);
 
 class PlayerComparisonScreen extends StatefulWidget {
   const PlayerComparisonScreen({
@@ -45,11 +47,6 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
   }
 
   Future<List<Map<String, dynamic>>> _loadMatches() async {
-    if (!SupabaseConfig.isConfigured) {
-      throw StateError(
-        'Connect Supabase to compare historical player statistics.',
-      );
-    }
     final teams = {..._playerTeams(_first), ..._playerTeams(_second)}.toList();
     if (teams.isEmpty) {
       throw StateError(
@@ -65,7 +62,13 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
             queryParameters: {
               'select': 'match_id,match_date,match_type,teams,full_data',
               'teams': filter,
-              'order': 'match_date.desc',
+              'order': 'match_date.desc,match_id.desc',
+              if (!SupabaseConfig.isConfigured &&
+                  [_first, _second].every((p) => p.playerId != null))
+                'iq_players': [
+                  _first,
+                  _second,
+                ].map((p) => p.playerId).join(','),
               'limit': '500',
               'offset': '$offset',
             },
@@ -102,7 +105,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
     final selected = await showModalBottomSheet<PlayerRecord>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF101613),
+      backgroundColor: const Color(0xFF0D1526),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -137,7 +140,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      backgroundColor: const Color(0xFF090E0D),
+      backgroundColor: const Color(0xFF080D1A),
       title: const Text('Player comparison', style: TextStyle(fontSize: 15)),
     ),
     body: SafeArea(
@@ -163,6 +166,14 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
             children: [
+              TextButton.icon(
+                onPressed: () => showReport(
+                  context,
+                  'Cricsheet • ${_first.name} vs ${_second.name} • $format / $_period\nRuns: ${a.runs} / ${b.runs} • Wickets: ${a.wickets} / ${b.wickets}',
+                ),
+                icon: const Icon(Icons.bookmark_add),
+                label: const Text('Save comparison'),
+              ),
               const Text(
                 'Head-to-head player view',
                 style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800),
@@ -300,7 +311,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
               const Text(
                 'Bars scale each metric to the higher value in this comparison. Bowling average and economy use lower-is-better scaling. Figures are descriptive and do not adjust for role, conditions, or opposition strength.',
                 style: TextStyle(
-                  color: Color(0xFF718078),
+                  color: Color(0xFF94A3B8),
                   fontSize: 10,
                   height: 1.5,
                 ),
@@ -322,26 +333,13 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
         color: _comparePanel,
         borderRadius: BorderRadius.circular(15),
         border: Border.all(
-          color: first ? const Color(0xFF405738) : const Color(0xFF315259),
+          color: first ? const Color(0xFF285177) : const Color(0xFF315259),
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CircleAvatar(
-            radius: 16,
-            backgroundColor: first
-                ? const Color(0xFF263525)
-                : const Color(0xFF1B3337),
-            child: Text(
-              player.initials,
-              style: TextStyle(
-                color: first ? _compareLime : _compareBlue,
-                fontSize: 10,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
+          PlayerAvatar(player),
           const Spacer(),
           Text(
             player.name,
@@ -378,13 +376,13 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
     decoration: BoxDecoration(
       color: _comparePanel,
       borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: const Color(0xFF29332F)),
+      border: Border.all(color: const Color(0xFF263956)),
     ),
     child: DropdownButton<String>(
       value: value,
       underline: const SizedBox.shrink(),
-      dropdownColor: const Color(0xFF17201B),
-      style: const TextStyle(color: Color(0xFFDAE2DB), fontSize: 11),
+      dropdownColor: const Color(0xFF0D1526),
+      style: const TextStyle(color: Color(0xFFDAE6FF), fontSize: 11),
       items: options
           .map(
             (option) =>
@@ -415,9 +413,9 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
     return Container(
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: const Color(0xFF172119),
+        color: const Color(0xFF103550),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF354831)),
+        border: Border.all(color: const Color(0xFF263956)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -486,7 +484,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
       decoration: BoxDecoration(
         color: _comparePanel,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF29332F)),
+        border: Border.all(color: const Color(0xFF263956)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -516,7 +514,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
               const Text(
                 'VS',
                 style: TextStyle(
-                  color: Color(0xFF718078),
+                  color: Color(0xFF94A3B8),
                   fontSize: 8,
                   fontWeight: FontWeight.w800,
                 ),
@@ -542,7 +540,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
                   value: firstBar,
                   minHeight: 4,
                   color: _compareLime,
-                  backgroundColor: const Color(0xFF29332F),
+                  backgroundColor: const Color(0xFF263956),
                 ),
               ),
               const SizedBox(width: 7),
@@ -551,7 +549,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
                   value: secondBar,
                   minHeight: 4,
                   color: _compareBlue,
-                  backgroundColor: const Color(0xFF29332F),
+                  backgroundColor: const Color(0xFF263956),
                 ),
               ),
             ],
@@ -766,9 +764,9 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
   Widget _playerMatchupCard(_MatchupPair pair) => Container(
     padding: const EdgeInsets.all(15),
     decoration: BoxDecoration(
-      color: const Color(0xFF1A211E),
+      color: const Color(0xFF0D1526),
       borderRadius: BorderRadius.circular(15),
-      border: Border.all(color: const Color(0xFF35423A)),
+      border: Border.all(color: const Color(0xFF285177)),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -800,7 +798,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
         const SizedBox(height: 8),
         const Text(
           'Ball-by-ball matchup is counted only where both players appear and one faced the other. Runs are batter runs; balls exclude wides. Bowler-credit dismissals exclude run-outs and other non-bowler dismissals.',
-          style: TextStyle(color: Color(0xFF718078), fontSize: 9, height: 1.45),
+          style: TextStyle(color: Color(0xFF94A3B8), fontSize: 9, height: 1.45),
         ),
       ],
     ),
@@ -956,16 +954,7 @@ class _PlayerPickerSheetState extends State<_PlayerPickerSheet> {
                 itemBuilder: (context, index) {
                   final player = players[index];
                   return ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: const Color(0xFF263525),
-                      child: Text(
-                        player.initials,
-                        style: const TextStyle(
-                          color: _compareLime,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ),
+                    leading: PlayerAvatar(player),
                     title: Text(
                       player.name,
                       style: const TextStyle(

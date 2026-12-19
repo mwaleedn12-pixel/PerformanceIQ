@@ -1,7 +1,9 @@
+import 'features/charts.dart';
+import 'features/lab.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'core/archive.dart' as http;
 
 import 'core/supabase_config.dart';
 import 'models/match_record.dart';
@@ -25,9 +27,9 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
   Widget _panel(Widget child) => Container(
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      color: const Color(0xFF121917),
+      color: const Color(0xFF131C30),
       borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xFF29332F)),
+      border: Border.all(color: const Color(0xFF263956)),
     ),
     child: child,
   );
@@ -109,12 +111,18 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
           padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
           children: [
             _hero(match),
+            if (_data != null)
+              FilledButton.icon(
+                onPressed: () => showReport(context, report(_data!)),
+                icon: const Icon(Icons.article),
+                label: const Text('Generate report'),
+              ),
             const SizedBox(height: 18),
             if (_loading)
               const Padding(
                 padding: EdgeInsets.all(36),
                 child: Center(
-                  child: CircularProgressIndicator(color: Color(0xFFB9F36A)),
+                  child: CircularProgressIndicator(color: Color(0xFF00D4FF)),
                 ),
               )
             else if (_error != null)
@@ -123,7 +131,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
               _panel(
                 const Text(
                   'No innings scorecard is available for this match.',
-                  style: TextStyle(color: Color(0xFF9AA69F)),
+                  style: TextStyle(color: Color(0xFF94A3B8)),
                 ),
               )
             else
@@ -132,6 +140,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
                   entry.value as Map,
                 );
                 return [
+                  overChart(inningsData),
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: _inningsCard(inningsData, entry.key, teams),
@@ -148,7 +157,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
                 padding: EdgeInsets.only(top: 8),
                 child: Text(
                   'Scorecard sourced from Cricsheet ball-by-ball data.',
-                  style: TextStyle(fontSize: 10, color: Color(0xFF718078)),
+                  style: TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
                 ),
               ),
           ],
@@ -163,10 +172,10 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF1B2A20), Color(0xFF121917)],
+          colors: [Color(0xFF153353), Color(0xFF131C30)],
         ),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF354831)),
+        border: Border.all(color: const Color(0xFF263956)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -175,14 +184,14 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
             children: [
               Icon(
                 Icons.sports_cricket_rounded,
-                color: Color(0xFFB9F36A),
+                color: Color(0xFF00D4FF),
                 size: 17,
               ),
               SizedBox(width: 8),
               Text(
                 'MATCH CENTRE',
                 style: TextStyle(
-                  color: Color(0xFFB9F36A),
+                  color: Color(0xFF00D4FF),
                   fontSize: 10,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 1.2,
@@ -206,7 +215,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
                 'VS',
                 style: TextStyle(
                   fontSize: 10,
-                  color: Color(0xFF718078),
+                  color: Color(0xFF94A3B8),
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -230,7 +239,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
               match.eventName,
               match.matchDate,
             ].whereType<String>().where((s) => s.isNotEmpty).join('  ·  '),
-            style: const TextStyle(fontSize: 11, color: Color(0xFF9AA69F)),
+            style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
           ),
           if (match.venue?.isNotEmpty == true) ...[
             const SizedBox(height: 6),
@@ -239,7 +248,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
                 const Icon(
                   Icons.place_outlined,
                   size: 14,
-                  color: Color(0xFF718078),
+                  color: Color(0xFF94A3B8),
                 ),
                 const SizedBox(width: 4),
                 Expanded(
@@ -247,7 +256,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
                     match.venue!,
                     style: const TextStyle(
                       fontSize: 11,
-                      color: Color(0xFF9AA69F),
+                      color: Color(0xFF94A3B8),
                     ),
                   ),
                 ),
@@ -259,7 +268,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
             Text(
               '${match.winner} won',
               style: const TextStyle(
-                color: Color(0xFFB9F36A),
+                color: Color(0xFF00D4FF),
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
               ),
@@ -388,9 +397,9 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
         : (total * 6 / legalBalls).toStringAsFixed(2);
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFF121917),
+        color: const Color(0xFF131C30),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF29332F)),
+        border: Border.all(color: const Color(0xFF263956)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -411,7 +420,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
                 Text(
                   '$total/$wickets',
                   style: const TextStyle(
-                    color: Color(0xFFB9F36A),
+                    color: Color(0xFF00D4FF),
                     fontWeight: FontWeight.w800,
                     fontSize: 18,
                   ),
@@ -420,7 +429,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
                 Text(
                   '(${legalBalls ~/ 6}.${legalBalls % 6})',
                   style: const TextStyle(
-                    color: Color(0xFF9AA69F),
+                    color: Color(0xFF94A3B8),
                     fontSize: 11,
                   ),
                 ),
@@ -432,7 +441,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
             child: Text(
               'RUN RATE  $runRate',
               style: const TextStyle(
-                color: Color(0xFF718078),
+                color: Color(0xFF94A3B8),
                 fontSize: 9,
                 letterSpacing: .8,
               ),
@@ -546,9 +555,9 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 13, 14, 14),
       decoration: BoxDecoration(
-        color: const Color(0xFF101613),
+        color: const Color(0xFF0D1526),
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: const Color(0xFF29332F)),
+        border: Border.all(color: const Color(0xFF263956)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -559,7 +568,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
                 child: Text(
                   'MATCH PHASE ANALYTICS',
                   style: TextStyle(
-                    color: Color(0xFFB9F36A),
+                    color: Color(0xFF00D4FF),
                     fontSize: 9,
                     fontWeight: FontWeight.w800,
                     letterSpacing: .9,
@@ -568,7 +577,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
               ),
               Text(
                 team,
-                style: const TextStyle(fontSize: 9, color: Color(0xFF9AA69F)),
+                style: const TextStyle(fontSize: 9, color: Color(0xFF94A3B8)),
               ),
               IconButton(
                 tooltip: 'Change phase boundaries',
@@ -583,7 +592,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
             'Run rate bars show scoring trend across the innings; bowling economy is shown per legal over.',
             style: TextStyle(
               fontSize: 9,
-              color: Color(0xFF718078),
+              color: Color(0xFF94A3B8),
               height: 1.4,
             ),
           ),
@@ -610,7 +619,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
                       Text(
                         '${phase.runs}/${phase.wickets}',
                         style: const TextStyle(
-                          color: Color(0xFFB9F36A),
+                          color: Color(0xFF00D4FF),
                           fontWeight: FontWeight.w800,
                           fontSize: 12,
                         ),
@@ -619,7 +628,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
                       Text(
                         '(${phase.legalBalls ~/ 6}.${phase.legalBalls % 6})',
                         style: const TextStyle(
-                          color: Color(0xFF9AA69F),
+                          color: Color(0xFF94A3B8),
                           fontSize: 9,
                         ),
                       ),
@@ -632,11 +641,11 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
                       value: rateValue,
                       minHeight: 4,
                       color: index == 0
-                          ? const Color(0xFFB9F36A)
+                          ? const Color(0xFF00D4FF)
                           : index == 1
                           ? const Color(0xFF84C97A)
                           : const Color(0xFF65C9D5),
-                      backgroundColor: const Color(0xFF29332F),
+                      backgroundColor: const Color(0xFF263956),
                     ),
                   ),
                   const SizedBox(height: 5),
@@ -674,12 +683,12 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
 
   Widget _phaseMetric(String label, String value) => RichText(
     text: TextSpan(
-      style: const TextStyle(fontSize: 8, color: Color(0xFF9AA69F)),
+      style: const TextStyle(fontSize: 8, color: Color(0xFF94A3B8)),
       children: [
         TextSpan(
           text: '$label ',
           style: const TextStyle(
-            color: Color(0xFF718078),
+            color: Color(0xFF94A3B8),
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -696,7 +705,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, updateDialog) => AlertDialog(
-          backgroundColor: const Color(0xFF121917),
+          backgroundColor: const Color(0xFF131C30),
           title: const Text(
             'Configure innings phases',
             style: TextStyle(fontSize: 17),
@@ -708,7 +717,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
               const Text(
                 'Set the final over included in Powerplay and Middle. Death phase begins on the next over.',
                 style: TextStyle(
-                  color: Color(0xFF9AA69F),
+                  color: Color(0xFF94A3B8),
                   fontSize: 11,
                   height: 1.4,
                 ),
@@ -790,7 +799,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
             style: const TextStyle(
               fontSize: 9,
               fontWeight: FontWeight.w800,
-              color: Color(0xFF718078),
+              color: Color(0xFF94A3B8),
               letterSpacing: .8,
             ),
           ),
@@ -800,7 +809,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
           style: const TextStyle(
             fontSize: 9,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF718078),
+            color: Color(0xFF94A3B8),
           ),
         ),
       ],
@@ -827,14 +836,14 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
               if (note != null)
                 Text(
                   note,
-                  style: const TextStyle(fontSize: 9, color: Color(0xFF718078)),
+                  style: const TextStyle(fontSize: 9, color: Color(0xFF94A3B8)),
                 ),
             ],
           ),
         ),
         Text(
           figures,
-          style: const TextStyle(fontSize: 10, color: Color(0xFF9AA69F)),
+          style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
         ),
       ],
     ),

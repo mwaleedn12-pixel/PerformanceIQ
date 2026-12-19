@@ -1,14 +1,15 @@
+import 'features/showcase.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'core/archive.dart' as http;
 
 import 'core/supabase_config.dart';
 import 'models/player_record.dart';
 
-const _matchupLime = Color(0xFFB9F36A);
-const _matchupPanel = Color(0xFF121917);
-const _matchupMuted = Color(0xFF9AA69F);
+const _matchupLime = Color(0xFF00D4FF);
+const _matchupPanel = Color(0xFF131C30);
+const _matchupMuted = Color(0xFF94A3B8);
 
 class BatterBowlerMatchupScreen extends StatefulWidget {
   const BatterBowlerMatchupScreen({
@@ -43,9 +44,6 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
   }
 
   Future<List<Map<String, dynamic>>> _loadRows() async {
-    if (!SupabaseConfig.isConfigured) {
-      throw StateError('Connect Supabase to browse ball-by-ball matchups.');
-    }
     final teams = {..._teamsOf(_batter), ..._teamsOf(_bowler)}.toList();
     if (teams.isEmpty) {
       throw StateError('Team history is unavailable for one or both players.');
@@ -59,7 +57,13 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
             queryParameters: {
               'select': 'match_id,match_date,match_type,teams,full_data',
               'teams': filter,
-              'order': 'match_date.desc',
+              'order': 'match_date.desc,match_id.desc',
+              if (!SupabaseConfig.isConfigured &&
+                  [_batter, _bowler].every((p) => p.playerId != null))
+                'iq_players': [
+                  _batter,
+                  _bowler,
+                ].map((p) => p.playerId).join(','),
               'limit': '500',
               'offset': '$offset',
             },
@@ -94,7 +98,7 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
     final player = await showModalBottomSheet<PlayerRecord>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF101613),
+      backgroundColor: const Color(0xFF0D1526),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -118,7 +122,7 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      backgroundColor: const Color(0xFF090E0D),
+      backgroundColor: const Color(0xFF080D1A),
       title: const Text('Batter vs bowler', style: TextStyle(fontSize: 15)),
     ),
     body: SafeArea(
@@ -224,7 +228,7 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
                 const Text(
                   'Source: Cricsheet ball-by-ball data · ODC-By 1.0. Batter runs exclude extras; balls faced exclude wides. Credited wickets exclude run-outs, retired hurt/out, and obstructing the field.',
                   style: TextStyle(
-                    color: Color(0xFF718078),
+                    color: Color(0xFF94A3B8),
                     fontSize: 10,
                     height: 1.5,
                   ),
@@ -251,7 +255,7 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
         color: _matchupPanel,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: isBatter ? const Color(0xFF405738) : const Color(0xFF315259),
+          color: isBatter ? const Color(0xFF285177) : const Color(0xFF315259),
         ),
       ),
       child: Column(
@@ -293,13 +297,13 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
     decoration: BoxDecoration(
       color: _matchupPanel,
       borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: const Color(0xFF29332F)),
+      border: Border.all(color: const Color(0xFF263956)),
     ),
     child: DropdownButton<String>(
       value: value,
       underline: const SizedBox.shrink(),
-      dropdownColor: const Color(0xFF17201B),
-      style: const TextStyle(color: Color(0xFFDAE2DB), fontSize: 11),
+      dropdownColor: const Color(0xFF0D1526),
+      style: const TextStyle(color: Color(0xFFDAE6FF), fontSize: 11),
       items: options
           .map(
             (option) =>
@@ -315,9 +319,9 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
   Widget _contextCard(_MatchupStats stats, String format) => Container(
     padding: const EdgeInsets.all(13),
     decoration: BoxDecoration(
-      color: const Color(0xFF172119),
+      color: const Color(0xFF103550),
       borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: const Color(0xFF354831)),
+      border: Border.all(color: const Color(0xFF263956)),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -356,7 +360,7 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
     decoration: BoxDecoration(
       color: _matchupPanel,
       borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: const Color(0xFF29332F)),
+      border: Border.all(color: const Color(0xFF263956)),
     ),
     child: Column(
       children: [
@@ -387,7 +391,7 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
     decoration: BoxDecoration(
       color: _matchupPanel,
       borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xFF29332F)),
+      border: Border.all(color: const Color(0xFF263956)),
     ),
     child: Column(
       children: [
@@ -446,7 +450,7 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
       decoration: BoxDecoration(
         color: _matchupPanel,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFF29332F)),
+        border: Border.all(color: const Color(0xFF263956)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -484,8 +488,8 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
                           minHeight: 35,
                           color: runs == 4 || runs == 6
                               ? _matchupLime
-                              : const Color(0xFF506451),
-                          backgroundColor: const Color(0xFF202923),
+                              : const Color(0xFF285177),
+                          backgroundColor: const Color(0xFF0D1526),
                         ),
                       ),
                       const SizedBox(height: 5),
@@ -512,7 +516,7 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
     decoration: BoxDecoration(
       color: _matchupPanel,
       borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xFF29332F)),
+      border: Border.all(color: const Color(0xFF263956)),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -538,14 +542,14 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF1D2822),
+                    color: const Color(0xFF0D1526),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     '${entry.key}: ${entry.value}',
                     style: const TextStyle(
                       fontSize: 9,
-                      color: Color(0xFFDAE2DB),
+                      color: Color(0xFFDAE6FF),
                     ),
                   ),
                 ),
@@ -577,7 +581,7 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
               decoration: BoxDecoration(
                 color: _matchupPanel,
                 borderRadius: BorderRadius.circular(11),
-                border: Border.all(color: const Color(0xFF29332F)),
+                border: Border.all(color: const Color(0xFF263956)),
               ),
               child: Row(
                 children: [
@@ -627,7 +631,7 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
       if (stats.matchRows.length > 20)
         const Text(
           'Showing the most recent 20 match records.',
-          style: TextStyle(fontSize: 9, color: Color(0xFF718078)),
+          style: TextStyle(fontSize: 9, color: Color(0xFF94A3B8)),
         ),
     ],
   );
@@ -637,11 +641,11 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
     decoration: BoxDecoration(
       color: _matchupPanel,
       borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xFF29332F)),
+      border: Border.all(color: const Color(0xFF263956)),
     ),
     child: const Column(
       children: [
-        Icon(Icons.search_off_rounded, color: Color(0xFF718078), size: 28),
+        Icon(Icons.search_off_rounded, color: Color(0xFF94A3B8), size: 28),
         SizedBox(height: 9),
         Text(
           'No direct matchup balls found',
@@ -934,16 +938,7 @@ class _MatchupPlayerPickerState extends State<_MatchupPlayerPicker> {
                 itemBuilder: (context, index) {
                   final player = players[index];
                   return ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: const Color(0xFF263525),
-                      child: Text(
-                        player.initials,
-                        style: const TextStyle(
-                          color: _matchupLime,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ),
+                    leading: PlayerAvatar(player),
                     title: Text(
                       player.name,
                       style: const TextStyle(

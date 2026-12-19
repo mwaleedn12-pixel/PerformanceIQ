@@ -7,6 +7,7 @@ The secret key is server-side only; do not add it to Flutter or Git.
 
 from __future__ import annotations
 
+from lines import summarize
 import argparse
 import getpass
 import json
@@ -57,14 +58,14 @@ def post_rows(base_url: str, secret: str, table: str, rows: list[dict[str, Any]]
     if not rows:
         return
     endpoint = f"{base_url.rstrip('/')}/rest/v1/{table}?on_conflict="
-    conflict_key = "match_id" if table == "cricket_matches" else "player_id"
+    conflict_key = "match_id,player_id" if table=="match_lines" else "match_id" if table == "cricket_matches" else "player_id"
     request = urllib.request.Request(
         endpoint + conflict_key,
         data=json.dumps(rows, separators=(",", ":")).encode("utf-8"),
         headers={
             "apikey": secret,
             "Content-Type": "application/json",
-            "Prefer": "resolution=merge-duplicates,return=minimal",
+            "Prefer": "resolution=ignore-duplicates,return=minimal" if table=="cricket_players" else "resolution=merge-duplicates,return=minimal",
         },
         method="POST",
     )
@@ -156,6 +157,8 @@ def main() -> int:
     check_api(base_url, secret)
 
     matches: list[dict[str, Any]] = []
+    lines = []
+    seen = set()
     people: dict[str, dict[str, Any]] = {}
     with zipfile.ZipFile(args.archive) as archive:
         entries = sorted((entry for entry in archive.infolist() if entry.filename.lower().endswith(".json")), key=lambda item: item.filename)
@@ -163,9 +166,15 @@ def main() -> int:
             entries = entries[: max(0, args.limit)]
         for entry in entries:
             try:
+                if entry.file_size > 16000000 or entry.compress_size == 0:
+                    raise ValueError("Invalid or oversized match")
                 match_data = json.loads(archive.read(entry).decode("utf-8"))
                 info = match_data.get("info") or {}
                 match_id = int(Path(entry.filename).stem)
+                if match_id in seen or not info.get("dates") or not info.get("players"):
+                    raise ValueError("Duplicate match or missing dates/players")
+                seen.add(match_id)
+                lines.extend(summarize(match_data, match_id, player_key))
                 matches.append(extract_match(match_id, info, match_data))
 
                 registered_ids = (info.get("registry") or {}).get("people") or {}
@@ -210,6 +219,12 @@ def main() -> int:
         post_rows(base_url, secret, "cricket_matches", matches[offset : offset + BATCH_SIZE])
         completed = min(offset + BATCH_SIZE, len(matches))
         print(f"Matches imported: {completed:,}/{len(matches):,}")
+    for offset in range(0, len(lines), 500):
+        post_rows(base_url, secret, "match_lines", lines[offset:offset+500])
+    request = urllib.request.Request(base_url.rstrip("/") + "/rest/v1/rpc/refresh_directory",
+        data=b"{}", headers={"apikey":secret,"Content-Type":"application/json"})
+    with urllib.request.urlopen(request, timeout=120):
+        print("Directory refreshed.")
     print(f"Done. Source: {SOURCE_URL} · License: {SOURCE_LICENSE}")
     return 0
 

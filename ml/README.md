@@ -1,0 +1,1 @@
+See [ML_SETUP.md](../ML_SETUP.md) for the experiment, sample policy and commands. train_model.py combines preparation, training, chronological validation and serialization. lib/features/forecast.dart applies the fitted coefficients on device.

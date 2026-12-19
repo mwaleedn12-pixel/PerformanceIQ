@@ -1,14 +1,14 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'core/archive.dart' as http;
 
 import 'core/supabase_config.dart';
 import 'models/player_record.dart';
 
-const _pressureLime = Color(0xFFB9F36A);
-const _pressurePanel = Color(0xFF121917);
-const _pressureMuted = Color(0xFF9AA69F);
+const _pressureLime = Color(0xFF00D4FF);
+const _pressurePanel = Color(0xFF131C30);
+const _pressureMuted = Color(0xFF94A3B8);
 
 const _pressureContextNames = ['Close chase', 'Late overs', 'Knockout'];
 
@@ -51,9 +51,6 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
   }
 
   Future<List<Map<String, dynamic>>> _loadRows() async {
-    if (!SupabaseConfig.isConfigured) {
-      throw StateError('Connect Supabase to calculate pressure performance.');
-    }
     final teams = widget.player.teams.isNotEmpty
         ? widget.player.teams
         : widget.player.team
@@ -72,7 +69,10 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
             queryParameters: {
               'select': 'match_id,match_date,match_type,teams,full_data',
               'teams': filter,
-              'order': 'match_date.desc',
+              'order': 'match_date.desc,match_id.desc',
+              if (!SupabaseConfig.isConfigured &&
+                  [widget.player].every((p) => p.playerId != null))
+                'iq_players': [widget.player].map((p) => p.playerId).join(','),
               'limit': '500',
               'offset': '$offset',
             },
@@ -104,7 +104,7 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      backgroundColor: const Color(0xFF090E0D),
+      backgroundColor: const Color(0xFF080D1A),
       title: const Text('Pressure performance', style: TextStyle(fontSize: 15)),
       actions: [
         IconButton(
@@ -165,7 +165,7 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
                         }
                       }),
                       showCheckmark: false,
-                      selectedColor: const Color(0xFF263525),
+                      selectedColor: const Color(0xFF103550),
                       backgroundColor: _pressurePanel,
                       labelStyle: TextStyle(
                         color: _contexts.contains(name)
@@ -174,7 +174,7 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
                       ),
-                      side: const BorderSide(color: Color(0xFF29332F)),
+                      side: const BorderSide(color: Color(0xFF263956)),
                     ),
                   ),
                   _filter(
@@ -241,7 +241,7 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
               const Text(
                 'Pressure labels are rule-based analytical groupings, not an objective measure of player temperament or skill. Results depend on the selected definitions, imported match coverage, and recorded ball-by-ball data.',
                 style: TextStyle(
-                  color: Color(0xFF718078),
+                  color: Color(0xFF94A3B8),
                   fontSize: 10,
                   height: 1.5,
                 ),
@@ -249,7 +249,7 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
               const SizedBox(height: 7),
               const Text(
                 'Source: Cricsheet ball-by-ball records · ODC-By 1.0.',
-                style: TextStyle(color: Color(0xFF718078), fontSize: 10),
+                style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
               ),
             ],
           );
@@ -268,13 +268,13 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
     decoration: BoxDecoration(
       color: _pressurePanel,
       borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: const Color(0xFF29332F)),
+      border: Border.all(color: const Color(0xFF263956)),
     ),
     child: DropdownButton<String>(
       value: value,
       underline: const SizedBox.shrink(),
-      dropdownColor: const Color(0xFF17201B),
-      style: const TextStyle(color: Color(0xFFDAE2DB), fontSize: 10),
+      dropdownColor: const Color(0xFF0D1526),
+      style: const TextStyle(color: Color(0xFFDAE6FF), fontSize: 10),
       items: options
           .map(
             (option) =>
@@ -290,9 +290,9 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
   Widget _ruleSummary() => Container(
     padding: const EdgeInsets.all(13),
     decoration: BoxDecoration(
-      color: const Color(0xFF172119),
+      color: const Color(0xFF103550),
       borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: const Color(0xFF354831)),
+      border: Border.all(color: const Color(0xFF263956)),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -324,7 +324,7 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
         const SizedBox(height: 5),
         const Text(
           'A delivery is included if it matches any selected rule. The rule is configurable from the tune button.',
-          style: TextStyle(color: Color(0xFF718078), fontSize: 9, height: 1.4),
+          style: TextStyle(color: Color(0xFF94A3B8), fontSize: 9, height: 1.4),
         ),
       ],
     ),
@@ -335,7 +335,7 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
     decoration: BoxDecoration(
       color: _pressurePanel,
       borderRadius: BorderRadius.circular(11),
-      border: Border.all(color: const Color(0xFF29332F)),
+      border: Border.all(color: const Color(0xFF263956)),
     ),
     child: Column(
       children: [
@@ -382,10 +382,10 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF1B2A20), Color(0xFF121917)],
+          colors: [Color(0xFF153353), Color(0xFF131C30)],
         ),
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: const Color(0xFF354831)),
+        border: Border.all(color: const Color(0xFF263956)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -448,7 +448,7 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
                 value: score.clamp(0.0, 1.0),
                 minHeight: 5,
                 color: _pressureLime,
-                backgroundColor: const Color(0xFF29332F),
+                backgroundColor: const Color(0xFF263956),
               ),
             ),
           ] else ...[
@@ -485,7 +485,7 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
               fontSize: 9,
               color: smallSample
                   ? const Color(0xFFF1BD73)
-                  : const Color(0xFF718078),
+                  : const Color(0xFF94A3B8),
             ),
           ),
           const SizedBox(height: 7),
@@ -493,7 +493,7 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
             'Method: average of available role shares—pressure runs scored ÷ team runs in pressure innings, and credited pressure wickets ÷ opponent wickets in pressure innings. Only selected pressure rules count. This is not a universal clutch measure.',
             style: TextStyle(
               fontSize: 9,
-              color: Color(0xFF718078),
+              color: Color(0xFF94A3B8),
               height: 1.45,
             ),
           ),
@@ -525,7 +525,7 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
       decoration: BoxDecoration(
         color: _pressurePanel,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFF29332F)),
+        border: Border.all(color: const Color(0xFF263956)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -565,7 +565,7 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
                 child: Text(
                   'Non-pressure · $baselineVolume balls',
                   textAlign: TextAlign.end,
-                  style: const TextStyle(fontSize: 9, color: Color(0xFF718078)),
+                  style: const TextStyle(fontSize: 9, color: Color(0xFF94A3B8)),
                 ),
               ),
             ],
@@ -576,7 +576,7 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
               Expanded(
                 child: Text(
                   '$primaryLabel $primaryValue  ·  $secondaryLabel $secondaryValue',
-                  style: const TextStyle(fontSize: 9, color: Color(0xFFDAE2DB)),
+                  style: const TextStyle(fontSize: 9, color: Color(0xFFDAE6FF)),
                 ),
               ),
               Expanded(
@@ -652,7 +652,7 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
                 decoration: BoxDecoration(
                   color: _pressurePanel,
                   borderRadius: BorderRadius.circular(11),
-                  border: Border.all(color: const Color(0xFF29332F)),
+                  border: Border.all(color: const Color(0xFF263956)),
                 ),
                 child: Row(
                   children: [

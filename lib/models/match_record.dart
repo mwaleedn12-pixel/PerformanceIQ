@@ -1,5 +1,6 @@
 class MatchRecord {
   const MatchRecord({
+    this.lineups = const [],
     required this.matchId,
     required this.matchDate,
     required this.matchType,
@@ -10,6 +11,7 @@ class MatchRecord {
     required this.eventName,
   });
 
+  final List<String> lineups;
   final int matchId;
   final String? matchDate;
   final String? matchType;
@@ -20,6 +22,7 @@ class MatchRecord {
   final String? eventName;
 
   factory MatchRecord.fromSupabase(Map<String, dynamic> row) => MatchRecord(
+    lineups: List<String>.from(row['lineups'] ?? const []),
     matchId: (row['match_id'] as num).toInt(),
     matchDate: row['match_date'] as String?,
     matchType: row['match_type'] as String?,

@@ -1,19 +1,19 @@
+import 'features/showcase.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'core/archive.dart' as http;
 
 import 'core/supabase_config.dart';
 import 'models/player_record.dart';
 import 'player_profile_screen.dart';
 
-const _teamLime = Color(0xFFB9F36A);
-const _teamPanel = Color(0xFF121917);
-const _teamMuted = Color(0xFF9AA69F);
-const _teamLine = Color(0xFF29332F);
+const _teamLime = Color(0xFF00D4FF);
+const _teamPanel = Color(0xFF131C30);
+const _teamMuted = Color(0xFF94A3B8);
+const _teamLine = Color(0xFF263956);
 
 Future<TeamAnalytics> loadTeamAnalytics(String teamName) async {
-  if (!SupabaseConfig.isConfigured) return TeamAnalytics();
   final rows = <Map<String, dynamic>>[];
   var offset = 0;
   while (true) {
@@ -24,7 +24,7 @@ Future<TeamAnalytics> loadTeamAnalytics(String teamName) async {
         'select':
             'match_id,match_date,match_type,winner,teams,season,event_name,full_data',
         'teams': 'cs.{$escapedTeam}',
-        'order': 'match_date.desc',
+        'order': 'match_date.desc,match_id.desc',
         'limit': '500',
         'offset': '$offset',
       },
@@ -167,7 +167,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
   ) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
     decoration: BoxDecoration(
-      color: const Color(0xFF171F1B),
+      color: const Color(0xFF0D1526),
       borderRadius: BorderRadius.circular(11),
       border: Border.all(color: _teamLine),
     ),
@@ -219,7 +219,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      backgroundColor: const Color(0xFF090E0D),
+      backgroundColor: const Color(0xFF080D1A),
       title: const Text('Team profile', style: TextStyle(fontSize: 15)),
     ),
     body: SafeArea(
@@ -351,7 +351,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
               const Text(
                 'Source: Cricsheet · historical records in the imported dataset · ODC-By 1.0. Win rate uses matches with a decisive result; ties and no-results are excluded.',
                 style: TextStyle(
-                  color: Color(0xFF718078),
+                  color: Color(0xFF94A3B8),
                   fontSize: 10,
                   height: 1.5,
                 ),
@@ -367,12 +367,12 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
     padding: const EdgeInsets.all(19),
     decoration: BoxDecoration(
       gradient: const LinearGradient(
-        colors: [Color(0xFF243622), Color(0xFF17221A)],
+        colors: [Color(0xFF153353), Color(0xFF153353)],
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
       ),
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: const Color(0xFF405738)),
+      border: Border.all(color: const Color(0xFF285177)),
     ),
     child: Row(
       children: [
@@ -380,7 +380,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
           width: 54,
           height: 54,
           decoration: BoxDecoration(
-            color: const Color(0xFF344A2D),
+            color: const Color(0xFF285177),
             borderRadius: BorderRadius.circular(17),
           ),
           child: const Icon(Icons.shield_rounded, color: _teamLime, size: 28),
@@ -544,36 +544,28 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
       borderRadius: BorderRadius.circular(13),
       border: Border.all(color: _teamLine),
     ),
-    child: ListTile(
-      dense: true,
-      leading: CircleAvatar(
-        radius: 17,
-        backgroundColor: const Color(0xFF263525),
-        child: Text(
-          player.initials,
-          style: const TextStyle(
-            color: _teamLime,
-            fontSize: 10,
-            fontWeight: FontWeight.w800,
-          ),
+    child: Material(
+      color: Colors.transparent,
+      child: ListTile(
+        dense: true,
+        leading: PlayerAvatar(player),
+        title: Text(
+          player.name,
+          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
         ),
-      ),
-      title: Text(
-        player.name,
-        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-      ),
-      subtitle: Text(
-        [player.role, player.country].whereType<String>().join(' · '),
-        style: const TextStyle(fontSize: 9, color: _teamMuted),
-      ),
-      trailing: const Icon(
-        Icons.chevron_right_rounded,
-        color: _teamMuted,
-        size: 18,
-      ),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => PlayerProfileScreen(player: player),
+        subtitle: Text(
+          [player.role, player.country].whereType<String>().join(' · '),
+          style: const TextStyle(fontSize: 9, color: _teamMuted),
+        ),
+        trailing: const Icon(
+          Icons.chevron_right_rounded,
+          color: _teamMuted,
+          size: 18,
+        ),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => PlayerProfileScreen(player: player),
+          ),
         ),
       ),
     ),
@@ -747,7 +739,9 @@ class TeamAnalytics {
     final innings = fullData['innings'];
     if (innings is List) {
       for (final item in innings) {
-        if (item is! Map<String, dynamic>) continue;
+        if (item is! Map<String, dynamic> || item['super_over'] == true) {
+          continue;
+        }
         final battingTeam = item['team']?.toString();
         final overs = item['overs'];
         if (overs is! List) continue;

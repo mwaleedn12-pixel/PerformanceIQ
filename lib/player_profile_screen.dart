@@ -1,20 +1,32 @@
+import 'features/charts.dart';
+import 'features/lab.dart';
+import 'features/forecast.dart';
+import 'features/showcase.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'core/archive.dart' as http;
 
 import 'core/supabase_config.dart';
 import 'models/player_record.dart';
 import 'pressure_performance_screen.dart';
 
-const _lime = Color(0xFFB9F36A);
-const _panel = Color(0xFF121917);
-const _muted = Color(0xFF9AA69F);
-const _line = Color(0xFF29332F);
+const _lime = Color(0xFF00D4FF);
+const _panel = Color(0xFF131C30);
+const _muted = Color(0xFF94A3B8);
+const _line = Color(0xFF263956);
 
 class PlayerProfileScreen extends StatefulWidget {
-  const PlayerProfileScreen({super.key, required this.player});
+  const PlayerProfileScreen({
+    super.key,
+    required this.player,
+    this.onCompare,
+    this.onStar,
+    this.favorite = false,
+  });
+  final VoidCallback? onCompare, onStar;
+  final bool favorite;
 
   final PlayerRecord player;
 
@@ -26,6 +38,8 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   late Future<Map<String, PlayerFormatStats>> _statsFuture;
   String? _selectedFormat;
   int _formWindow = 5;
+  late bool starred = widget.favorite;
+  String section = 'Overview';
 
   @override
   void initState() {
@@ -37,7 +51,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   }
 
   Future<Map<String, PlayerFormatStats>> _loadStats() async {
-    if (!SupabaseConfig.isConfigured || widget.player.team.isEmpty) {
+    if (widget.player.team.isEmpty) {
       return const {};
     }
 
@@ -56,7 +70,10 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
             queryParameters: {
               'select': 'match_id,match_date,match_type,teams,full_data',
               'teams': teamFilter,
-              'order': 'match_date.desc',
+              'order': 'match_date.desc,match_id.desc',
+              if (!SupabaseConfig.isConfigured &&
+                  [widget.player].every((p) => p.playerId != null))
+                'iq_players': [widget.player].map((p) => p.playerId).join(','),
               'limit': '500',
               'offset': '$offset',
             },
@@ -86,7 +103,23 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
       final fullData = row['full_data'];
       if (matchId == null || fullData is! Map<String, dynamic>) continue;
       final info = fullData['info'];
-      if (info is! Map<String, dynamic> || !_isInMatch(info)) continue;
+      if (info is! Map<String, dynamic>) continue;
+      final registry = info['registry']?['people'];
+      final id = widget.player.playerId;
+      final matchName = id != null && registry is Map
+          ? registry.keys
+                    .where((key) => registry[key] == id)
+                    .firstOrNull
+                    ?.toString() ??
+                widget.player.name
+          : widget.player.name;
+      if (id != null &&
+          registry is Map &&
+          registry[matchName] != null &&
+          registry[matchName] != id) {
+        continue;
+      }
+      if (!_isInMatch(info, matchName)) continue;
       final format = (info['match_type'] ?? row['match_type'] ?? 'Unknown')
           .toString();
       final stats = byFormat.putIfAbsent(format, PlayerFormatStats.new);
@@ -101,14 +134,14 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
           .where(
             (entry) =>
                 entry.value is List &&
-                (entry.value as List).contains(widget.player.name),
+                (entry.value as List).contains(matchName),
           )
           .map((entry) => entry.key)
           .toSet();
       stats.recentPerformances.add(
         stats.addMatch(
           fullData,
-          widget.player.name,
+          matchName,
           matchDate: row['match_date']?.toString(),
           opposition: matchTeams
               .where((team) => !playerTeams.contains(team))
@@ -119,11 +152,11 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     return byFormat;
   }
 
-  bool _isInMatch(Map<String, dynamic> info) {
+  bool _isInMatch(Map<String, dynamic> info, String matchName) {
     final teams = info['players'];
     if (teams is! Map<String, dynamic>) return false;
     return teams.values.any(
-      (names) => names is List && names.contains(widget.player.name),
+      (names) => names is List && names.contains(matchName),
     );
   }
 
@@ -141,7 +174,24 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      backgroundColor: const Color(0xFF090E0D),
+      backgroundColor: const Color(0xFF080D1A),
+      actions: [
+        if (widget.onStar != null)
+          IconButton(
+            onPressed: () {
+              widget.onStar!();
+              setState(() => starred = !starred);
+            },
+            tooltip: 'Favorite',
+            icon: Icon(starred ? Icons.star : Icons.star_border),
+          ),
+        if (widget.onCompare != null)
+          IconButton(
+            onPressed: widget.onCompare,
+            tooltip: 'Compare',
+            icon: const Icon(Icons.compare_arrows),
+          ),
+      ],
       title: const Text('Player profile', style: TextStyle(fontSize: 15)),
     ),
     body: SafeArea(
@@ -166,6 +216,15 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Showcase(widget.player),
+                FilledButton.icon(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => Forecast(widget.player)),
+                  ),
+                  icon: const Icon(Icons.insights),
+                  label: const Text('Predictions'),
+                ),
                 _identityCard(widget.player),
                 const SizedBox(height: 20),
                 OutlinedButton.icon(
@@ -198,139 +257,220 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                 if (stats == null)
                   _emptyStats()
                 else ...[
-                  _overviewGrid(stats),
-                  const SizedBox(height: 21),
-                  _recentFormCard(stats),
-                  const SizedBox(height: 21),
-                  _performanceDnaCard(stats),
-                  const SizedBox(height: 21),
-                  const _Eyebrow('BATTING'),
-                  const SizedBox(height: 10),
-                  _metricCard([
-                    _Metric(
-                      'Runs',
-                      '${stats.runs}',
-                      Icons.sports_cricket_rounded,
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final label in [
+                          'Overview',
+                          'Batting',
+                          'Bowling',
+                          'Fielding',
+                          'Form',
+                          'DNA',
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              label: Text(label),
+                              selected: section == label,
+                              onSelected: (_) =>
+                                  setState(() => section = label),
+                            ),
+                          ),
+                      ],
                     ),
-                    _Metric(
-                      'Average',
-                      stats.battingAverage,
-                      Icons.show_chart_rounded,
+                  ),
+                  const SizedBox(height: 12),
+                  if (section == 'Overview') ...[
+                    _overviewGrid(stats),
+                    TextButton.icon(
+                      onPressed: () => showReport(
+                        context,
+                        '${widget.player.name} • $selected • Cricsheet\n${stats.matches} matches • ${stats.runs} runs • ${stats.wickets} wickets\nBatting strike rate: ${stats.battingStrikeRate} • Economy: ${stats.economy}',
+                      ),
+                      label: const Text('Save or share summary'),
+                      icon: const Icon(Icons.share),
                     ),
-                    _Metric(
-                      'Strike rate',
-                      stats.battingStrikeRate,
-                      Icons.speed_rounded,
-                    ),
-                    _Metric(
-                      'Highest',
-                      '${stats.highestScore}${stats.highestNotOut ? '*' : ''}',
-                      Icons.trending_up_rounded,
-                    ),
-                    _Metric(
-                      '4s / 6s',
-                      '${stats.fours} / ${stats.sixes}',
-                      Icons.bolt_rounded,
-                    ),
-                    _Metric(
-                      'Balls faced',
-                      '${stats.ballsFaced}',
-                      Icons.sports_cricket_outlined,
-                    ),
-                    _Metric(
-                      '50s / 100s',
-                      '${stats.fifties} / ${stats.hundreds}',
-                      Icons.workspace_premium_outlined,
-                    ),
-                    _Metric(
-                      'Not outs',
-                      '${stats.notOuts}',
-                      Icons.shield_outlined,
-                    ),
-                  ]),
-                  const SizedBox(height: 19),
-                  const _Eyebrow('BOWLING'),
-                  const SizedBox(height: 10),
-                  _metricCard([
-                    _Metric(
-                      'Wickets',
-                      '${stats.wickets}',
-                      Icons.sports_handball_outlined,
-                    ),
-                    _Metric('Economy', stats.economy, Icons.speed_rounded),
-                    _Metric(
-                      'Average',
-                      stats.bowlingAverage,
-                      Icons.show_chart_rounded,
-                    ),
-                    _Metric(
-                      'Strike rate',
-                      stats.bowlingStrikeRate,
-                      Icons.timer_outlined,
-                    ),
-                    _Metric(
-                      'Overs',
-                      stats.overs,
-                      Icons.sports_cricket_outlined,
-                    ),
-                    _Metric(
-                      'Runs conceded',
-                      '${stats.runsConceded}',
-                      Icons.south_east_rounded,
-                    ),
-                    _Metric(
-                      'Best figures',
-                      stats.bestFigures,
-                      Icons.workspace_premium_outlined,
-                    ),
-                    _Metric(
-                      'Dot balls',
-                      '${stats.dotBalls}',
-                      Icons.circle_outlined,
-                    ),
-                  ]),
-                  if (stats.wicketTypes.isNotEmpty) ...[
-                    const SizedBox(height: 14),
-                    const _Eyebrow('BOWLER-CREDITED WICKET TYPES'),
-                    const SizedBox(height: 9),
-                    _wicketTypeCard(stats),
                   ],
-                  const SizedBox(height: 19),
-                  const _Eyebrow('FIELDING'),
-                  const SizedBox(height: 10),
-                  _metricCard([
-                    _Metric(
-                      'Catches',
-                      '${stats.catches}',
-                      Icons.back_hand_outlined,
+                  if (section == 'Overview' || section == 'Form') ...[
+                    const SizedBox(height: 21),
+                    _recentFormCard(stats),
+                    SeriesBars(
+                      "Wickets • newest first",
+                      stats.recentPerformances
+                          .take(_formWindow)
+                          .map((e) => e.wickets)
+                          .toList(),
                     ),
-                    _Metric(
-                      'Run-out involvements',
-                      '${stats.runOuts}',
-                      Icons.directions_run_rounded,
-                    ),
-                    _Metric(
-                      'Stumpings',
-                      '${stats.stumpings}',
-                      Icons.sports_cricket_outlined,
-                    ),
-                    _Metric(
-                      'Total involvements',
-                      '${stats.fieldingInvolvements}',
-                      Icons.military_tech_outlined,
-                    ),
-                    _Metric(
-                      'Per match',
-                      stats.fieldingRate,
-                      Icons.insights_outlined,
-                    ),
-                  ]),
+                  ],
+                  if (section == "Overview" || section == "DNA") ...[
+                    const SizedBox(height: 21),
+                    _performanceDnaCard(stats),
+                  ],
+                  if (section == "Overview" || section == "Batting") ...[
+                    const SizedBox(height: 21),
+                    const _Eyebrow('BATTING'),
+                    const SizedBox(height: 10),
+                    _metricCard([
+                      _Metric(
+                        'Runs',
+                        '${stats.runs}',
+                        Icons.sports_cricket_rounded,
+                      ),
+                      _Metric(
+                        'Average',
+                        stats.battingAverage,
+                        Icons.show_chart_rounded,
+                      ),
+                      _Metric(
+                        'Strike rate',
+                        stats.battingStrikeRate,
+                        Icons.speed_rounded,
+                      ),
+                      _Metric(
+                        'Highest',
+                        '${stats.highestScore}${stats.highestNotOut ? '*' : ''}',
+                        Icons.trending_up_rounded,
+                      ),
+                      _Metric(
+                        '4s / 6s',
+                        '${stats.fours} / ${stats.sixes}',
+                        Icons.bolt_rounded,
+                      ),
+                      _Metric(
+                        'Balls faced',
+                        '${stats.ballsFaced}',
+                        Icons.sports_cricket_outlined,
+                      ),
+                      _Metric(
+                        '50s / 100s',
+                        '${stats.fifties} / ${stats.hundreds}',
+                        Icons.workspace_premium_outlined,
+                      ),
+                      _Metric('Ducks', '${stats.ducks}', Icons.exposure_zero),
+                      _Metric(
+                        'Dot balls %',
+                        stats.ballsFaced == 0
+                            ? '—'
+                            : (100 * stats.batDots / stats.ballsFaced)
+                                  .toStringAsFixed(1),
+                        Icons.circle_outlined,
+                      ),
+                      _Metric(
+                        'Boundary balls %',
+                        stats.ballsFaced == 0
+                            ? '—'
+                            : (100 *
+                                      (stats.fours + stats.sixes) /
+                                      stats.ballsFaced)
+                                  .toStringAsFixed(1),
+                        Icons.sports_cricket,
+                      ),
+                      _Metric(
+                        'Not outs',
+                        '${stats.notOuts}',
+                        Icons.shield_outlined,
+                      ),
+                    ]),
+                    const SizedBox(height: 19),
+                  ],
+                  if (section == "Overview" || section == "Bowling") ...[
+                    const _Eyebrow('BOWLING'),
+                    const SizedBox(height: 10),
+                    _metricCard([
+                      _Metric(
+                        'Wickets',
+                        '${stats.wickets}',
+                        Icons.sports_handball_outlined,
+                      ),
+                      _Metric('Economy', stats.economy, Icons.speed_rounded),
+                      _Metric(
+                        'Average',
+                        stats.bowlingAverage,
+                        Icons.show_chart_rounded,
+                      ),
+                      _Metric(
+                        'Strike rate',
+                        stats.bowlingStrikeRate,
+                        Icons.timer_outlined,
+                      ),
+                      _Metric(
+                        'Overs',
+                        stats.overs,
+                        Icons.sports_cricket_outlined,
+                      ),
+                      _Metric(
+                        'Runs conceded',
+                        '${stats.runsConceded}',
+                        Icons.south_east_rounded,
+                      ),
+                      _Metric(
+                        'Best figures',
+                        stats.bestFigures,
+                        Icons.workspace_premium_outlined,
+                      ),
+                      _Metric(
+                        'Legal balls',
+                        '${stats.bowlingBalls}',
+                        Icons.sports_cricket,
+                      ),
+                      _Metric(
+                        '4 / 5+ wicket innings',
+                        '${stats.fourWickets} / ${stats.fiveWickets}',
+                        Icons.stars,
+                      ),
+                      _Metric(
+                        'Dot balls',
+                        '${stats.dotBalls}',
+                        Icons.circle_outlined,
+                      ),
+                    ]),
+                    if (stats.wicketTypes.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      const _Eyebrow('BOWLER-CREDITED WICKET TYPES'),
+                      const SizedBox(height: 9),
+                      _wicketTypeCard(stats),
+                    ],
+                    const SizedBox(height: 19),
+                  ],
+                  if (section == "Overview" || section == "Fielding") ...[
+                    const _Eyebrow('FIELDING'),
+                    const SizedBox(height: 10),
+                    _metricCard([
+                      _Metric(
+                        'Catches',
+                        '${stats.catches}',
+                        Icons.back_hand_outlined,
+                      ),
+                      _Metric(
+                        'Run-out involvements',
+                        '${stats.runOuts}',
+                        Icons.directions_run_rounded,
+                      ),
+                      _Metric(
+                        'Stumpings',
+                        '${stats.stumpings}',
+                        Icons.sports_cricket_outlined,
+                      ),
+                      _Metric(
+                        'Total involvements',
+                        '${stats.fieldingInvolvements}',
+                        Icons.military_tech_outlined,
+                      ),
+                      _Metric(
+                        'Per match',
+                        stats.fieldingRate,
+                        Icons.insights_outlined,
+                      ),
+                    ]),
+                  ],
                 ],
                 const SizedBox(height: 18),
                 const Text(
                   'Calculated from available Cricsheet ball-by-ball records. Run-out involvements count each fielder listed; fielding rate divides involvements by listed matches. Best figures show wickets/runs in one innings; dot balls count legal deliveries with zero total runs. Missing source coverage can affect these figures.',
                   style: TextStyle(
-                    color: Color(0xFF718078),
+                    color: Color(0xFF94A3B8),
                     fontSize: 11,
                     height: 1.5,
                   ),
@@ -382,30 +522,19 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     padding: const EdgeInsets.all(19),
     decoration: BoxDecoration(
       gradient: const LinearGradient(
-        colors: [Color(0xFF243622), Color(0xFF17221A)],
+        colors: [Color(0xFF153353), Color(0xFF153353)],
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
       ),
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: const Color(0xFF405738)),
+      border: Border.all(color: const Color(0xFF285177)),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            CircleAvatar(
-              radius: 29,
-              backgroundColor: const Color(0xFF344A2D),
-              child: Text(
-                player.initials,
-                style: const TextStyle(
-                  color: _lime,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 16,
-                ),
-              ),
-            ),
+            PlayerAvatar(player),
             const SizedBox(width: 13),
             Expanded(
               child: Column(
@@ -433,7 +562,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
           ],
         ),
         const SizedBox(height: 17),
-        const Divider(color: Color(0xFF405738), height: 1),
+        const Divider(color: Color(0xFF285177), height: 1),
         const SizedBox(height: 13),
         _identityDetail(Icons.shield_outlined, 'Teams', player.team),
         const SizedBox(height: 9),
@@ -488,7 +617,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                 value: _formWindow,
                 underline: const SizedBox(),
                 isDense: true,
-                items: const [5, 10, 15]
+                items: const [5, 10, 15, 20]
                     .map(
                       (count) => DropdownMenuItem(
                         value: count,
@@ -510,7 +639,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
           const SizedBox(height: 3),
           const Text(
             'Trend compares the latest half with the earlier half; DNB counts as 0 in the trend.',
-            style: TextStyle(color: Color(0xFF718078), fontSize: 9),
+            style: TextStyle(color: Color(0xFF94A3B8), fontSize: 9),
           ),
           const SizedBox(height: 13),
           Row(
@@ -583,7 +712,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                             decoration: BoxDecoration(
                               color: match == recent.first
                                   ? _lime
-                                  : const Color(0xFF49613D),
+                                  : const Color(0xFF285177),
                               borderRadius: BorderRadius.circular(5),
                             ),
                           ),
@@ -685,12 +814,12 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF1C2820), Color(0xFF121917)],
+          colors: [Color(0xFF0D1526), Color(0xFF131C30)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFF354831)),
+        border: Border.all(color: const Color(0xFF263956)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -742,7 +871,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
           const Text(
             'Signals compare recent output with this player’s own career baseline; changes under 15% are not labelled. They are descriptive, not peer rankings or predictions.',
             style: TextStyle(
-              color: Color(0xFF718078),
+              color: Color(0xFF94A3B8),
               fontSize: 9,
               height: 1.4,
             ),
@@ -759,7 +888,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   Widget _dnaRoleTag(String label) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
     decoration: BoxDecoration(
-      color: const Color(0xFF263525),
+      color: const Color(0xFF103550),
       borderRadius: BorderRadius.circular(20),
     ),
     child: Text(
@@ -795,7 +924,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
         child: LinearProgressIndicator(
           value: progress == null ? 0 : progress.clamp(0.0, 1.0),
           minHeight: 5,
-          backgroundColor: const Color(0xFF29332F),
+          backgroundColor: const Color(0xFF263956),
           valueColor: const AlwaysStoppedAnimation<Color>(_lime),
         ),
       ),
@@ -860,7 +989,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     width: double.infinity,
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
-      color: const Color(0xFF171F1B),
+      color: const Color(0xFF0D1526),
       borderRadius: BorderRadius.circular(13),
       border: Border.all(color: _line),
     ),
@@ -886,7 +1015,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
           child: LinearProgressIndicator(
             value: result?.scoreFraction ?? 0,
             minHeight: 6,
-            backgroundColor: const Color(0xFF29332F),
+            backgroundColor: const Color(0xFF263956),
             valueColor: const AlwaysStoppedAnimation<Color>(_lime),
           ),
         ),
@@ -900,7 +1029,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
         const SizedBox(height: 3),
         const Text(
           'Formula: 100 ÷ (1 + population SD ÷ mean runs). Higher means less score variation; small samples are less reliable.',
-          style: TextStyle(color: Color(0xFF718078), fontSize: 9, height: 1.35),
+          style: TextStyle(color: Color(0xFF94A3B8), fontSize: 9, height: 1.35),
         ),
       ],
     ),
@@ -1084,7 +1213,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
               (entry) => Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF1A211E),
+                  color: const Color(0xFF0D1526),
                   borderRadius: BorderRadius.circular(9),
                 ),
                 child: Text(
@@ -1132,6 +1261,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
 class PlayerFormatStats {
   final Set<String> matchIds = {};
   final List<PlayerMatchPerformance> recentPerformances = [];
+  int ducks = 0, batDots = 0, fourWickets = 0, fiveWickets = 0;
   int battingInnings = 0;
   int notOuts = 0;
   int runs = 0;
@@ -1196,7 +1326,7 @@ class PlayerFormatStats {
     var matchBattingInnings = 0;
     var matchBowled = false;
     for (final item in innings) {
-      if (item is! Map<String, dynamic>) continue;
+      if (item is! Map<String, dynamic> || item['super_over'] == true) continue;
       final overs = item['overs'];
       if (overs is! List) continue;
       var appearedAtBat = false;
@@ -1227,9 +1357,12 @@ class PlayerFormatStats {
           if (batter == name || nonStriker == name) appearedAtBat = true;
           if (batter == name) {
             inningRuns += batterRuns;
-            if (!extras.containsKey('wides')) ballsFaced++;
-            if (batterRuns == 4) fours++;
-            if (batterRuns == 6) sixes++;
+            if (!extras.containsKey('wides')) {
+              ballsFaced++;
+              if (batterRuns == 0) batDots++;
+            }
+            if (batterRuns == 4 && runs['non_boundary'] != true) fours++;
+            if (batterRuns == 6 && runs['non_boundary'] != true) sixes++;
           }
           if (bowler == name) {
             bowledInInnings = true;
@@ -1251,7 +1384,12 @@ class PlayerFormatStats {
             if (wicket is! Map<String, dynamic>) continue;
             final kind = wicket['kind']?.toString().toLowerCase() ?? '';
             final playerOut = wicket['player_out']?.toString();
-            if (playerOut == name) {
+            if (playerOut == name &&
+                !const {
+                  'retired hurt',
+                  'absent hurt',
+                  'retired not out',
+                }.contains(kind)) {
               dismissedInInnings = true;
             }
             if (bowler == name && !_isBowlerUncredited(kind)) {
@@ -1275,7 +1413,10 @@ class PlayerFormatStats {
                       .whereType<String>()
                       .toList()
                 : [wicket['fielder']?.toString()].whereType<String>().toList();
-            if (!creditedFielders.contains(name)) continue;
+            if (!creditedFielders.contains(name) &&
+                !(kind == 'caught and bowled' && bowler == name)) {
+              continue;
+            }
             if (kind == 'caught' || kind == 'caught and bowled') catches++;
             if (kind == 'stumped') stumpings++;
             if (kind == 'run out') runOuts++;
@@ -1284,6 +1425,8 @@ class PlayerFormatStats {
       }
       if (bowledInInnings) {
         matchBowled = true;
+        if (bowlerInningsWickets == 4) fourWickets++;
+        if (bowlerInningsWickets >= 5) fiveWickets++;
         final isBetter =
             bestBowlingRuns == null ||
             bowlerInningsWickets > bestBowlingWickets ||
@@ -1306,6 +1449,7 @@ class PlayerFormatStats {
       }
       if (dismissedInInnings) {
         dismissals++;
+        if (inningRuns == 0) ducks++;
       } else {
         notOuts++;
       }
@@ -1430,9 +1574,9 @@ class _SourceBadge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
     decoration: BoxDecoration(
-      color: const Color(0xFF172119),
+      color: const Color(0xFF103550),
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: const Color(0xFF354831)),
+      border: Border.all(color: const Color(0xFF263956)),
     ),
     child: const Text(
       'CRICSHEET',

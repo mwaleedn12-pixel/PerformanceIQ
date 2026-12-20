@@ -645,7 +645,9 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
           SegmentedButton<String>(
             segments: const [
               ButtonSegment(value: 'Runs', label: Text('Runs')),
-              ButtonSegment(value: 'Wickets', label: Text('Wickets')),
+              ButtonSegment(value: 'Wickets', label: Text('Wkts')),
+              ButtonSegment(value: 'Strike rate', label: Text('SR')),
+              ButtonSegment(value: 'Economy', label: Text('Econ')),
             ],
             selected: {_formMetric},
             onSelectionChanged: (selection) =>
@@ -657,9 +659,12 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
             child: _RecentFormChart(
               values: recent.reversed
                   .map(
-                    (match) => _formMetric == 'Runs'
-                        ? match.runs.toDouble()
-                        : match.wickets.toDouble(),
+                    (match) => switch (_formMetric) {
+                      'Wickets' => match.wickets.toDouble(),
+                      'Strike rate' => match.battingStrikeRate ?? 0,
+                      'Economy' => match.bowlingEconomy ?? 0,
+                      _ => match.runs.toDouble(),
+                    },
                   )
                   .toList(),
               color: Theme.of(context).colorScheme.primary,
@@ -1374,6 +1379,9 @@ class PlayerFormatStats {
     }
     var matchRuns = 0;
     var matchWickets = 0;
+    var matchBattingBalls = 0;
+    var matchBowlingBalls = 0;
+    var matchRunsConceded = 0;
     var matchBattingInnings = 0;
     var matchBowled = false;
     for (final item in innings) {
@@ -1410,6 +1418,7 @@ class PlayerFormatStats {
             inningRuns += batterRuns;
             if (!extras.containsKey('wides')) {
               ballsFaced++;
+              matchBattingBalls++;
               if (batterRuns == 0) batDots++;
             }
             if (batterRuns == 4 && runs['non_boundary'] != true) fours++;
@@ -1417,7 +1426,10 @@ class PlayerFormatStats {
           }
           if (bowler == name) {
             bowledInInnings = true;
-            if (!illegalBall) bowlingBalls++;
+            if (!illegalBall) {
+              bowlingBalls++;
+              matchBowlingBalls++;
+            }
             final totalRuns = (runs['total'] as num?)?.toInt() ?? 0;
             if (!illegalBall && totalRuns == 0) dotBalls++;
             final bowlerPenalty =
@@ -1426,6 +1438,7 @@ class PlayerFormatStats {
                 ((extras['penalty'] as num?)?.toInt() ?? 0);
             final conceded = totalRuns - bowlerPenalty;
             runsConceded += conceded;
+            matchRunsConceded += conceded;
             bowlerInningsRuns += conceded;
           }
 
@@ -1519,6 +1532,12 @@ class PlayerFormatStats {
       wickets: matchWickets,
       batted: matchBattingInnings > 0,
       bowled: matchBowled,
+      battingStrikeRate: matchBattingBalls == 0
+          ? null
+          : matchRuns * 100 / matchBattingBalls,
+      bowlingEconomy: matchBowlingBalls == 0
+          ? null
+          : matchRunsConceded * 6 / matchBowlingBalls,
     );
   }
 
@@ -1551,6 +1570,8 @@ class PlayerMatchPerformance {
     required this.wickets,
     required this.batted,
     required this.bowled,
+    this.battingStrikeRate,
+    this.bowlingEconomy,
   });
 
   final String? matchDate;
@@ -1559,6 +1580,8 @@ class PlayerMatchPerformance {
   final int wickets;
   final bool batted;
   final bool bowled;
+  final double? battingStrikeRate;
+  final double? bowlingEconomy;
 
   String get shortDate => matchDate != null && matchDate!.length >= 10
       ? matchDate!.substring(5, 10)

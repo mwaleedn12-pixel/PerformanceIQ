@@ -639,11 +639,13 @@ class _AuthScreenState extends State<AuthScreen> {
       final rows = <Map<String, dynamic>>[];
       var offset = 0;
       while (true) {
-        final uri = Uri.parse('${SupabaseConfig.url}/rest/v1/cricket_matches')
-            .replace(
+        final uri =
+            Uri.parse(
+              '${SupabaseConfig.url}/rest/v1/cricket_match_directory',
+            ).replace(
               queryParameters: {
                 'select':
-                    'match_id,match_date,match_type,teams,season,venue,winner,event_name,imported_at',
+                    'match_id,match_date,match_type,teams,season,venue,winner,event_name,imported_at,lineups',
                 'order': 'match_date.desc,match_id.desc',
                 'limit': '500',
                 'offset': '$offset',

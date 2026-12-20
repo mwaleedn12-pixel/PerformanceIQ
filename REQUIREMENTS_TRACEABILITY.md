@@ -10,7 +10,7 @@ A = test/app_test.dart, R = test/archive_test.dart, P = test/preview_test.dart, 
 |---|---|---|---|---|---|
 | FR-01 Account and Authentication | Blocked by external configuration | main, core/account | A P | Auth, email | Test real sign-in, restoration and recovery links |
 | FR-02 User Profile | Partially implemented | main, core/account | A P | profiles | Test account sync, add profile pictures and privacy options |
-| FR-03 Home Dashboard | Partially implemented | main | P | Local | Add trends and carousel, broader personalization |
+| FR-03 Home Dashboard | Partially implemented | main | P | Local, recent match metadata | Adds selectable 5/10/20-match team form, win-loss markers and team selection; a dashboard carousel and wider personalization remain |
 | FR-04 Player Directory | Partially implemented | main, models/player_record | P | Local | Expand aliases and metadata, sort UI |
 | FR-05 Player Profile | Partially implemented | player_profile_screen, features/showcase | A P R | Local | More licensed photos, additional context filters, device profiling |
 | FR-06 Batting Analytics | Partially implemented | player_profile_screen | A R | Local | Check rare dismissals across every screen |

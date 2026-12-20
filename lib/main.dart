@@ -125,6 +125,8 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _loadingMatches = false;
   String? _matchLoadError;
   bool _usingOfflineMatches = false;
+  String? _dashboardTeam;
+  int _dashboardWindow = 5;
   List<PlayerRecord> get _directoryPlayers => _remotePlayers ?? samplePlayers;
   String _preferredFormat = 'T20';
   final _favoritePlayers = <String>{}, _favoriteTeams = <String>{};
@@ -1288,6 +1290,9 @@ class _AuthScreenState extends State<AuthScreen> {
             ),
           ),
         const SizedBox(height: 20),
+        if ((_remoteMatches ?? _directoryMatches)?.isNotEmpty == true)
+          _dashboardTeamForm(),
+        const SizedBox(height: 12),
         if (_weeklyDigest && _favoriteTeams.isNotEmpty) ...[
           _sectionTitle('TEAM ALERTS • ${teamAlerts.length} UNREAD'),
           if (teamAlerts.isEmpty)
@@ -1459,6 +1464,121 @@ class _AuthScreenState extends State<AuthScreen> {
               size: 16,
               color: Color(0xFF94A3B8),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _dashboardTeamForm() {
+    final source = _directoryMatches ?? _remoteMatches ?? const <MatchRecord>[];
+    final teams = _availableTeams.toList()..sort();
+    if (source.isEmpty || teams.isEmpty) return const SizedBox.shrink();
+    final team = teams.contains(_dashboardTeam)
+        ? _dashboardTeam!
+        : teams.firstWhere(_favoriteTeams.contains, orElse: () => teams.first);
+    final matches = source
+        .where((match) => match.teams.contains(team))
+        .take(_dashboardWindow)
+        .toList();
+    final wins = matches.where((match) => match.winner == team).length;
+    final losses = matches
+        .where((match) => match.winner != null && match.winner != team)
+        .length;
+    final colors = Theme.of(context).colorScheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'TEAM FORM',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                ),
+                DropdownButton<int>(
+                  value: _dashboardWindow,
+                  isDense: true,
+                  underline: const SizedBox.shrink(),
+                  items: const [5, 10, 20]
+                      .map(
+                        (count) => DropdownMenuItem(
+                          value: count,
+                          child: Text('Last $count'),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (value) {
+                    if (value != null) setState(() => _dashboardWindow = value);
+                  },
+                ),
+              ],
+            ),
+            DropdownButton<String>(
+              value: team,
+              isExpanded: true,
+              isDense: true,
+              items: [
+                for (final option in teams)
+                  DropdownMenuItem(value: option, child: Text(option)),
+              ],
+              onChanged: (value) => setState(() => _dashboardTeam = value),
+            ),
+            if (matches.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 10),
+                child: Text('No recent results for this team.'),
+              )
+            else ...[
+              Text('$wins wins · $losses losses · ${matches.length} matches'),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final match in matches)
+                    Tooltip(
+                      message:
+                          '${match.matchDate ?? 'Date unavailable'} · ${match.winner == team
+                              ? 'Won'
+                              : match.winner == null
+                              ? 'No result'
+                              : 'Lost'}',
+                      child: CircleAvatar(
+                        radius: 15,
+                        backgroundColor: match.winner == team
+                            ? colors.primaryContainer
+                            : match.winner == null
+                            ? colors.surfaceContainerHighest
+                            : colors.errorContainer,
+                        child: Text(
+                          match.winner == team
+                              ? 'W'
+                              : match.winner == null
+                              ? '–'
+                              : 'L',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: match.winner == team
+                                ? colors.onPrimaryContainer
+                                : match.winner == null
+                                ? colors.onSurfaceVariant
+                                : colors.onErrorContainer,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
           ],
         ),
       ),

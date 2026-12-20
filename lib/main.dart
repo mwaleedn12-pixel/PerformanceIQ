@@ -1354,6 +1354,8 @@ class _AuthScreenState extends State<AuthScreen> {
       match.matchType,
       match.eventName,
       match.matchDate,
+      if (_freshnessLabel(match.importedAt) != null)
+        'Imported ${_freshnessLabel(match.importedAt)}',
     ].whereType<String>().join('  ·  ');
     return InkWell(
       borderRadius: BorderRadius.circular(14),

@@ -25,7 +25,7 @@ The app supports analysis of player form, teams, head-to-head results, innings a
 
 ## Original project notes
 
-The historical notes below preserve the initial implementation and the earlier T20 archive example. They describe the original prototype. For this branch use the instructions above, including both new migrations before importing. Authentication now uses Supabase when configured.
+The historical notes below preserve the initial implementation and the earlier T20 archive example. They describe the original prototype. For this branch, apply all migrations in SUPABASE_SETUP.md before using remote rankings or importing data. Authentication now uses Supabase when configured.
 
 <details><summary>Original README</summary>
 

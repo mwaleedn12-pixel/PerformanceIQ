@@ -1,10 +1,11 @@
-import 'scouting.dart';
-import '../core/local.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../core/account.dart';
 import '../core/design.dart';
+import '../core/local.dart';
 import '../models/player_record.dart';
+import 'scouting.dart';
 import 'showcase.dart';
 
 const metrics = {
@@ -19,28 +20,150 @@ const metrics = {
   'consistency': 'Consistency',
   'recent': 'Recent runs / innings',
 };
+
+const teamMetrics = {
+  'win_rate': 'Win percentage',
+  'wins': 'Wins',
+  'matches': 'Decisive matches',
+};
+
+class RankingFilterOptions {
+  const RankingFilterOptions({
+    required this.formats,
+    required this.seasons,
+    required this.events,
+  });
+
+  final List<String> formats;
+  final List<String> seasons;
+  final List<String> events;
+}
+
+Future<RankingFilterOptions> rankingFilterOptions() async {
+  final rows = <Map<String, dynamic>>[];
+  if (db == null) {
+    rows.addAll(
+      ((await league())['matches'] as List).cast<Map<String, dynamic>>(),
+    );
+  } else {
+    var offset = 0;
+    while (true) {
+      final page = await db!
+          .from('cricket_matches')
+          .select('match_type,season,event_name')
+          .order('match_date', ascending: false)
+          .range(offset, offset + 999)
+          .timeout(const Duration(seconds: 25));
+      rows.addAll(List<Map<String, dynamic>>.from(page));
+      if (page.length < 1000) break;
+      offset += 1000;
+    }
+  }
+
+  List<String> values(String key) =>
+      rows
+          .map((row) => row[key]?.toString())
+          .whereType<String>()
+          .where((value) => value.isNotEmpty)
+          .toSet()
+          .toList()
+        ..sort((a, b) => b.compareTo(a));
+
+  return RankingFilterOptions(
+    formats: values('match_type'),
+    seasons: values('season'),
+    events: values('event_name')..sort(),
+  );
+}
+
 Future<List<Map<String, dynamic>>> ranking(
   String metric, {
   String? format,
+  String? event,
+  String? season,
+  DateTimeRange? dateRange,
   int minimum = 1,
   int offset = 0,
 }) async {
   if (db == null) {
-    return offlineRanks(metric, minimum, offset);
+    return offlineRanks(
+      metric,
+      minimum,
+      offset,
+      format: format,
+      event: event,
+      season: season,
+      fromDate: dateRange == null ? null : _isoDate(dateRange.start),
+      throughDate: dateRange == null ? null : _isoDate(dateRange.end),
+    );
   }
   var q = db!
-      .rpc('rankings', params: {'fmt': format})
+      .rpc(
+        'rankings',
+        params: {
+          'fmt': format,
+          'event_filter': event,
+          'yr': season,
+          'from_date': dateRange == null ? null : _isoDate(dateRange.start),
+          'thru_date': dateRange == null ? null : _isoDate(dateRange.end),
+        },
+      )
       .gte('matches', minimum)
       .not(metric, 'is', null);
   if (metric == 'strike_rate' || metric == 'average') q = q.gte('balls', 30);
   if (metric == 'economy') q = q.gte('legal', 30);
   final rows = await q
       .order(metric, ascending: metric == 'economy')
-      .order('player_id')
+      .order('name')
       .range(offset, offset + 24)
       .timeout(const Duration(seconds: 25));
   return List<Map<String, dynamic>>.from(rows);
 }
+
+Future<List<Map<String, dynamic>>> teamRanking(
+  String metric, {
+  String? format,
+  String? event,
+  String? season,
+  DateTimeRange? dateRange,
+  int minimum = 1,
+  int offset = 0,
+}) async {
+  final fromDate = dateRange == null ? null : _isoDate(dateRange.start);
+  final throughDate = dateRange == null ? null : _isoDate(dateRange.end);
+  if (db == null) {
+    return offlineTeamRanks(
+      metric,
+      minimum,
+      offset,
+      format: format,
+      event: event,
+      season: season,
+      fromDate: fromDate,
+      throughDate: throughDate,
+    );
+  }
+  final rows = await db!
+      .rpc(
+        'team_rankings',
+        params: {
+          'fmt': format,
+          'event_filter': event,
+          'yr': season,
+          'from_date': fromDate,
+          'thru_date': throughDate,
+          'minimum': minimum,
+        },
+      )
+      .order(metric, ascending: false)
+      .order('team')
+      .range(offset, offset + 24)
+      .timeout(const Duration(seconds: 25));
+  return List<Map<String, dynamic>>.from(rows);
+}
+
+String _isoDate(DateTime value) =>
+    '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
 
 class Rankings extends StatefulWidget {
   const Rankings(this.players, this.open, {super.key});
@@ -51,153 +174,374 @@ class Rankings extends StatefulWidget {
 }
 
 class _RankingsState extends State<Rankings> {
-  String metric = 'runs', format = 'All';
+  String entity = 'Players', metric = 'runs';
+  String format = 'All', season = 'All', event = 'All';
   int offset = 0, min = 1;
+  DateTimeRange? dateRange;
+  late Future<RankingFilterOptions> filters;
   late Future<List<Map<String, dynamic>>> rows;
   @override
   void initState() {
     super.initState();
+    filters = rankingFilterOptions();
     reload();
   }
 
   void reload() {
-    rows = ranking(
-      metric,
-      format: format == 'All' ? null : format,
-      minimum: min,
-      offset: offset,
-    );
+    final selectedFormat = format == 'All' ? null : format;
+    final selectedEvent = event == 'All' ? null : event;
+    final selectedSeason = season == 'All' ? null : season;
+    rows = entity == 'Players'
+        ? ranking(
+            metric,
+            format: selectedFormat,
+            event: selectedEvent,
+            season: selectedSeason,
+            dateRange: dateRange,
+            minimum: min,
+            offset: offset,
+          )
+        : teamRanking(
+            metric,
+            format: selectedFormat,
+            event: selectedEvent,
+            season: selectedSeason,
+            dateRange: dateRange,
+            minimum: min,
+            offset: offset,
+          );
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('PerformanceIQ rankings')),
-    body: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const Text(
-          'Cricsheet archive • unofficial • minimum 30 balls for rate and average tables',
-        ),
-        DropdownButton<String>(
-          value: metric,
-          isExpanded: true,
-          items: [
-            for (final e in metrics.entries)
-              DropdownMenuItem(value: e.key, child: Text(e.value)),
-          ],
-          onChanged: (s) => setState(() {
-            metric = s!;
-            offset = 0;
-            reload();
-          }),
-        ),
-        Wrap(
-          spacing: 18,
+    body: FutureBuilder<RankingFilterOptions>(
+      future: filters,
+      builder: (context, filterSnapshot) {
+        if (filterSnapshot.hasError) {
+          return Center(
+            child: TextButton.icon(
+              onPressed: () => setState(() => filters = rankingFilterOptions()),
+              icon: const Icon(Icons.refresh),
+              label: const Text('Could not load ranking filters • Retry'),
+            ),
+          );
+        }
+        if (!filterSnapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final options = filterSnapshot.data!;
+        final selectedMetrics = entity == 'Players' ? metrics : teamMetrics;
+        final start = dateRange?.start;
+        final end = dateRange?.end;
+        final dateLabel = dateRange == null
+            ? 'Date range: all time'
+            : 'Date range: ${_isoDate(start!)} – ${_isoDate(end!)}';
+
+        return ListView(
+          padding: const EdgeInsets.all(16),
           children: [
-            DropdownButton<String>(
-              value: format,
-              items: [
-                for (final f in {
-                  'All',
-                  ...widget.players.expand((p) => p.formats),
-                })
-                  DropdownMenuItem(value: f, child: Text(f)),
+            const Text(
+              'Cricsheet statistics • unofficial • filters apply to every ranking.',
+            ),
+            const SizedBox(height: 12),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'Players', label: Text('Players')),
+                ButtonSegment(value: 'Teams', label: Text('Teams')),
               ],
-              onChanged: (v) => setState(() {
-                format = v!;
+              selected: {entity},
+              onSelectionChanged: (selection) => setState(() {
+                entity = selection.first;
+                metric = entity == 'Players' ? 'runs' : 'win_rate';
                 offset = 0;
                 reload();
               }),
             ),
-            DropdownButton<int>(
-              value: min,
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              key: ValueKey('$entity:$metric'),
+              initialValue: metric,
+              decoration: const InputDecoration(labelText: 'Rank by'),
               items: [
-                for (final n in [1, 5, 10, 20])
-                  DropdownMenuItem(value: n, child: Text('$n+ matches')),
+                for (final entry in selectedMetrics.entries)
+                  DropdownMenuItem(value: entry.key, child: Text(entry.value)),
               ],
-              onChanged: (v) => setState(() {
-                min = v!;
+              onChanged: (value) => setState(() {
+                if (value == null) return;
+                metric = value;
                 offset = 0;
                 reload();
               }),
             ),
-          ],
-        ),
-        FutureBuilder(
-          future: rows,
-          builder: (_, snapshot) {
-            if (snapshot.hasError) {
-              return TextButton(
-                onPressed: () => setState(reload),
-                child: const Text(
-                  'Check Supabase and ranking migration • Retry',
-                ),
-              );
-            }
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const LinearProgressIndicator();
-            }
-            final list = snapshot.data!;
-            return Column(
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
               children: [
-                if (list.isEmpty) const Text('No qualifying records.'),
-                for (final e in list.indexed)
-                  Builder(
-                    builder: (_) {
-                      final (i, r) = e;
-                      final p = widget.players
-                          .where((p) => p.playerId == r['player_id'])
-                          .firstOrNull;
-                      return Card(
-                        color: i + offset < 3 ? AppColors.card : null,
-                        child: ListTile(
-                          leading: p == null ? null : PlayerAvatar(p),
-                          title: Text(
-                            '#${offset + i + 1}  ${r["name"]}',
-                            style: i + offset < 3
-                                ? const TextStyle(color: AppColors.lime)
-                                : null,
-                          ),
-                          subtitle: Text(
-                            '${r["matches"]} matches',
-                            style: const TextStyle(color: AppColors.muted),
-                          ),
-                          trailing: Text(
-                            (r[metric] as num).toStringAsFixed(2),
-                            style: const TextStyle(color: AppColors.cyan),
-                          ),
-                          onTap: p == null ? null : () => widget.open(p),
-                        ),
-                      );
-                    },
-                  ),
-                Wrap(
-                  children: [
-                    if (offset > 0)
-                      TextButton(
-                        onPressed: () => setState(() {
-                          offset -= 25;
-                          reload();
-                        }),
-                        child: const Text('Previous'),
-                      ),
-                    if (list.length == 25)
-                      TextButton(
-                        onPressed: () => setState(() {
-                          offset += 25;
-                          reload();
-                        }),
-                        child: const Text('Next'),
+                _filterDropdown('Format', format, ['All', ...options.formats], (
+                  value,
+                ) {
+                  setState(() {
+                    format = value;
+                    offset = 0;
+                    reload();
+                  });
+                }),
+                _filterDropdown('Season', season, ['All', ...options.seasons], (
+                  value,
+                ) {
+                  setState(() {
+                    season = value;
+                    offset = 0;
+                    reload();
+                  });
+                }),
+                _filterDropdown(
+                  'Tournament',
+                  event,
+                  ['All', ...options.events],
+                  (value) {
+                    setState(() {
+                      event = value;
+                      offset = 0;
+                      reload();
+                    });
+                  },
+                ),
+                DropdownButton<int>(
+                  value: min,
+                  hint: const Text('Minimum sample'),
+                  items: [
+                    for (final count in [1, 5, 10, 20, 50])
+                      DropdownMenuItem(
+                        value: count,
+                        child: Text('$count+ matches'),
                       ),
                   ],
+                  onChanged: (value) => setState(() {
+                    if (value == null) return;
+                    min = value;
+                    offset = 0;
+                    reload();
+                  }),
                 ),
+                OutlinedButton.icon(
+                  onPressed: _chooseDateRange,
+                  icon: const Icon(Icons.date_range),
+                  label: Text(dateLabel),
+                ),
+                if (dateRange != null)
+                  IconButton(
+                    tooltip: 'Clear date range',
+                    onPressed: () => setState(() {
+                      dateRange = null;
+                      offset = 0;
+                      reload();
+                    }),
+                    icon: const Icon(Icons.close),
+                  ),
               ],
-            );
-          },
-        ),
-      ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              entity == 'Players' && ['strike_rate', 'average'].contains(metric)
+                  ? 'Rate and average rankings require at least 30 balls faced.'
+                  : entity == 'Players' && metric == 'economy'
+                  ? 'Economy rankings require at least 30 legal balls bowled.'
+                  : 'Minimum sample: $min ${entity == 'Teams' ? 'decisive ' : ''}matches. Ties are ordered by name.',
+              style: const TextStyle(color: AppColors.muted, fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            FutureBuilder<List<Map<String, dynamic>>>(
+              future: rows,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return TextButton.icon(
+                    onPressed: () => setState(reload),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Ranking data unavailable • Retry'),
+                  );
+                }
+                if (!snapshot.hasData) return const LinearProgressIndicator();
+                final list = snapshot.data!;
+                return Column(
+                  children: [
+                    if (list.isEmpty)
+                      const Text('No qualifying records for these filters.'),
+                    if (offset == 0 && list.length >= 3)
+                      _podium(list.take(3).toList()),
+                    for (final entry
+                        in (offset == 0 && list.length >= 3
+                                ? list.skip(3)
+                                : list)
+                            .indexed)
+                      _rankingRow(
+                        entry.$2,
+                        offset + entry.$1 + (offset == 0 ? 4 : 1),
+                      ),
+                    Wrap(
+                      children: [
+                        if (offset > 0)
+                          TextButton(
+                            onPressed: () => setState(() {
+                              offset -= 25;
+                              reload();
+                            }),
+                            child: const Text('Previous'),
+                          ),
+                        if (list.length == 25)
+                          TextButton(
+                            onPressed: () => setState(() {
+                              offset += 25;
+                              reload();
+                            }),
+                            child: const Text('Next'),
+                          ),
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
+        );
+      },
     ),
   );
+
+  Widget _filterDropdown(
+    String label,
+    String value,
+    List<String> values,
+    ValueChanged<String> onChanged,
+  ) => DropdownButton<String>(
+    value: values.contains(value) ? value : 'All',
+    hint: Text(label),
+    items: [
+      for (final option in values)
+        DropdownMenuItem(
+          value: option,
+          child: Text(option == 'All' ? '$label: All' : option),
+        ),
+    ],
+    onChanged: (next) {
+      if (next != null) onChanged(next);
+    },
+  );
+
+  Widget _podium(List<Map<String, dynamic>> top) => Card(
+    color: AppColors.card,
+    child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          for (final entry in top.indexed)
+            Expanded(
+              child: Column(
+                children: [
+                  Text(
+                    '#${entry.$1 + 1}',
+                    style: const TextStyle(
+                      color: AppColors.lime,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    entity == 'Players'
+                        ? entry.$2['name'].toString()
+                        : entry.$2['team'].toString(),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _value(entry.$2[metric]),
+                    style: const TextStyle(
+                      color: AppColors.cyan,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '${entry.$2['matches']} matches',
+                    style: const TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _rankingRow(Map<String, dynamic> row, int rank) {
+    final player = entity == 'Players'
+        ? widget.players
+              .where((item) => item.playerId == row['player_id'])
+              .firstOrNull
+        : null;
+    final name = entity == 'Players'
+        ? row['name'].toString()
+        : row['team'].toString();
+    return Card(
+      color: rank <= 3 ? AppColors.card : null,
+      child: ListTile(
+        leading: player != null
+            ? PlayerAvatar(player)
+            : CircleAvatar(
+                child: Text(
+                  name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+                ),
+              ),
+        title: Text(
+          '#$rank  $name',
+          style: rank <= 3 ? const TextStyle(color: AppColors.lime) : null,
+        ),
+        subtitle: Text(
+          entity == 'Players'
+              ? '${row['matches']} matches'
+              : '${row['matches']} decisive matches',
+          style: const TextStyle(color: AppColors.muted),
+        ),
+        trailing: Text(
+          _value(row[metric]),
+          style: const TextStyle(color: AppColors.cyan),
+        ),
+        onTap: player == null ? null : () => widget.open(player),
+      ),
+    );
+  }
+
+  String _value(dynamic value) {
+    if (value is! num) return '—';
+    if (metric == 'strike_rate' || metric == 'win_rate') {
+      return '${value.toStringAsFixed(2)}%';
+    }
+    const decimalMetrics = {'average', 'economy', 'consistency', 'recent'};
+    return value.toStringAsFixed(decimalMetrics.contains(metric) ? 2 : 0);
+  }
+
+  Future<void> _chooseDateRange() async {
+    final range = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(1990),
+      lastDate: DateTime.now(),
+      initialDateRange: dateRange,
+    );
+    if (range != null && mounted) {
+      setState(() {
+        dateRange = range;
+        offset = 0;
+        reload();
+      });
+    }
+  }
 }
 
 String report(Map data) {

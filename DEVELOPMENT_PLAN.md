@@ -1,11 +1,12 @@
 # Development log
-1. Baseline 02cae71. Existing FR01–22 include demo accounts, directories, scorecards, comparisons and pressure metrics. Branch rafay-development carries pre-existing analysis_options.yaml and lockfile. No SRS in checkout. Attachment is the requirements baseline.
+1. Baseline 02cae71. Existing FR01–22 include demo accounts, directories, scorecards, comparisons and pressure metrics. The attached PerformanceIQ_SRDS_SRS.docx is the 44-FR requirements baseline.
 2. Restore Android runner separately, resolve dependencies and check Dart. Flutter 3.47.4, Dart 3.13.3. Doctor found no Android SDK. 
-3–8. Retain analytics, build Material navigation, authentication, discovery, interactive player assets and rankings.
+3–8. Retain analytics, build Material navigation, authentication, discovery, licensed player portraits and rankings.
 9–13. Protect private records with RLS, validate imports, implement chronological predictions and grounded reporting. Reduce repeated JSON transfers.
 14–15. Check analyzer, unit and widget tests, device layout and launch, then record gaps for every FR. Live verification needs Supabase configuration, data and an Android target.
 
 ## Implementation checkpoint
+- Pulled Rafay's `rafay-development` branch. Removed the player 3D viewer and GLB assets. FR-23 now includes player/team rankings, format, season, tournament, date-range and minimum-sample filters with a top-three podium. Supabase rollout remains pending.
 - Phases 1–2. Restored Android in isolation, offline pub get resolved, layout and wicket regressions tested. APK attempt returned No Android SDK.
 - Phases 3–6. Material shell, Inter, launch flow, real Supabase Auth integration, and guest settings added. Android camera and auth callback tests pending.
 - Phases 7–9. Added profile sections, stats, rankings, scorecard chart, saved reports, administrator validation tool and new SQL migration. Remote rollout pending.

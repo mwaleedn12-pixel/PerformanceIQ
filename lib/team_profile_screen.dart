@@ -159,6 +159,37 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
     );
   }
 
+  Widget _venuePanel(TeamAnalytics data) {
+    final grouped = <String, List<TeamMatchSummary>>{};
+    for (final match in data.recentMatches) {
+      if (match.venue.isNotEmpty && match.venue != 'Unknown venue') {
+        grouped.putIfAbsent(match.venue, () => []).add(match);
+      }
+    }
+    final venues =
+        grouped.entries.where((entry) => entry.value.length >= 3).toList()
+          ..sort((a, b) => b.value.length.compareTo(a.value.length));
+    if (venues.isEmpty) {
+      return _emptyCard(
+        'Venue splits need at least three recorded matches per ground.',
+      );
+    }
+    return Column(
+      children: [
+        for (final entry in venues.take(6))
+          ListTile(
+            title: Text(entry.key),
+            subtitle: Text(
+              '${entry.value.where((m) => m.result == "WON").length} wins / ${entry.value.length} matches',
+            ),
+            trailing: Text(
+              '${(100 * entry.value.where((m) => m.result == "WON").length / entry.value.length).toStringAsFixed(0)}%',
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _filterDropdown(
     String label,
     String value,
@@ -311,6 +342,10 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
                   Icons.logout_rounded,
                 ),
               ]),
+              const SizedBox(height: 22),
+              const _TeamEyebrow('VENUE RECORD'),
+              const SizedBox(height: 10),
+              _venuePanel(data),
               const SizedBox(height: 22),
               const _TeamEyebrow('RECENT RESULTS'),
               const SizedBox(height: 10),
@@ -796,6 +831,8 @@ class TeamAnalytics {
         format: format,
         season: season ?? 'Unknown season',
         tournament: tournament ?? 'Unknown tournament',
+        venue:
+            (info is Map ? info['venue']?.toString() : null) ?? 'Unknown venue',
         result: winner == teamName
             ? 'WON'
             : winner != null
@@ -872,6 +909,7 @@ class TeamMatchSummary {
     required this.format,
     required this.season,
     required this.tournament,
+    required this.venue,
     required this.result,
     required this.teamScore,
     required this.opponentScore,
@@ -889,6 +927,7 @@ class TeamMatchSummary {
   final String format;
   final String season;
   final String tournament;
+  final String venue;
   final String result;
   final String teamScore;
   final String opponentScore;

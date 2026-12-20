@@ -40,6 +40,7 @@
 - FR-14 match scorecards now show wicket-ended partnerships and the not-out final stand, including runs and legal balls.
 - FR-16 player comparison now includes filtered final-five-over pressure proxies for batting runs/balls and credited wickets.
 - FR-09 recent form now charts runs or wickets over a selectable 5/10/15/20 match window.
+- FR-13 team analytics now groups filtered results by venue and reports match count and win rate for venues with at least three matches.
 - Phases 1–2. Restored Android in isolation, offline pub get resolved, layout and wicket regressions tested. APK attempt returned No Android SDK.
 - Phases 3–6. Material shell, Inter, launch flow, real Supabase Auth integration, and guest settings added. Android camera and auth callback tests pending.
 - Phases 7–9. Added profile sections, stats, rankings, scorecard chart, saved reports, administrator validation tool and new SQL migration. Remote rollout pending.

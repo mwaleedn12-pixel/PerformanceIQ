@@ -682,17 +682,6 @@ Future<void> showReport(
           TextButton(
             onPressed: () async {
               if (title.text.trim().isEmpty || owner != account) return;
-              final reports = Map<String, dynamic>.from(
-                owner.data['reports'] ?? {},
-              );
-              if (a == 'Save' &&
-                  key != title.text.trim() &&
-                  reports.containsKey(title.text.trim())) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Choose a unique title.')),
-                );
-                return;
-              }
               if (a == 'Delete') {
                 final ok = await showDialog<bool>(
                   context: c,
@@ -712,15 +701,23 @@ Future<void> showReport(
                 );
                 if (ok != true || owner != account) return;
               }
-              reports.remove(key);
-              if (a == 'Save') reports[title.text.trim()] = content;
-              final old = owner.data['reports'];
-              owner.data['reports'] = reports;
               try {
-                await owner.save();
+                final saved = await owner.saveReport(
+                  oldTitle: key,
+                  title: title.text.trim(),
+                  content: content,
+                  delete: a == 'Delete',
+                );
+                if (!saved) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('That title is already used. Choose a unique title.')),
+                    );
+                  }
+                  return;
+                }
                 if (c.mounted) Navigator.pop(c);
               } catch (_) {
-                owner.data['reports'] = old;
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('Could not save report.')),

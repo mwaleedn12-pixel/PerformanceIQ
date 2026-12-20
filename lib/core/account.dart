@@ -36,6 +36,38 @@ class Account {
     return next;
   }
 
+  Future<bool> saveReport({
+    required String? oldTitle,
+    required String title,
+    required String content,
+    bool delete = false,
+  }) async {
+    if (id == null) {
+      final reports = Map<String, dynamic>.from(data['reports'] ?? {});
+      if (!delete && title != oldTitle && reports.containsKey(title)) {
+        return false;
+      }
+      if (oldTitle != null) reports.remove(oldTitle);
+      if (!delete) reports[title] = content;
+      data['reports'] = reports;
+      await save();
+      return true;
+    }
+    if (!loaded || db?.auth.currentUser?.id != id) {
+      throw StateError('Session changed');
+    }
+    final saved = await db!.rpc('save_profile_report', params: {
+      'p_old_title': oldTitle,
+      'p_title': title,
+      'p_content': content,
+      'p_delete': delete,
+    });
+    if (saved != true) return false;
+    final row = await db!.from('profiles').select('settings').eq('user_id', id!).single();
+    data = Map<String, dynamic>.from(row['settings']);
+    return true;
+  }
+
   Future<void> _write(String snapshot) async {
     if (id == null) {
       await (await SharedPreferences.getInstance()).setString(key, snapshot);

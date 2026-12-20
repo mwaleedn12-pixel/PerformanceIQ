@@ -44,7 +44,7 @@ A = test/app_test.dart, R = test/archive_test.dart, P = test/preview_test.dart, 
 | FR-34 Auto Analytics Generation | Partially implemented | tools/lines.py, tools/bundle.py, migrations | M R | Python, SQL | Test reimports against staging |
 | FR-35 AI Match Report | Partially implemented | features/lab, match_detail_screen | A P | Local | Statistical report now includes innings wickets/boundaries and top batter strike rate/bowler economy; optional AI narrative remains blocked on provider setup |
 | FR-36 AI Sports Analyst Chat | Partially implemented | features/lab, supabase/functions/analyst, 202612210001_analyst_daily_quota | P R | Local, optional AI | Adds atomic 20-call daily per-user quota and provider response validation; broader retrieval and live provider verification remain |
-| FR-37 Saved Reports | Partially implemented | features/lab, core/account | P | Local, profiles | Test rename, deletion, cross-device conflict handling |
+| FR-37 Saved Reports | Implemented with atomic profile merge | features/lab, core/account, 202612210002_atomic_saved_reports | P | Local, profiles | Save, rename and deletion use a row-locked RPC to preserve other settings and reject duplicate titles; apply migration and verify multi-device behavior |
 | FR-38 Report Export and Sharing | Implemented but unverified | features/lab, MainActivity.kt | P dialog | Android | Verify print to PDF and share sheet on device |
 | FR-39 Favorites and Watchlist | Partially implemented | main, core/account | A P | Local, profiles | Dedicated watchlist, stable ID migration |
 | FR-40 Notifications | Partially implemented | main | P settings | Local | Home alerts for followed teams, no background push |

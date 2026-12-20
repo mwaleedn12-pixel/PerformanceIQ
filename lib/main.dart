@@ -25,6 +25,27 @@ bool supabaseAvailable = false;
 StreamSubscription<AuthState>? launchListener;
 bool pendingReset = false;
 
+String _normalizeSearchText(String value) => value
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+    .trim()
+    .replaceAll(RegExp(r'\s+'), ' ');
+
+bool _matchesSearchQuery(String query, Iterable<String?> fields) {
+  final normalizedQuery = _normalizeSearchText(query);
+  if (normalizedQuery.isEmpty) return true;
+  final searchable = _normalizeSearchText(fields.whereType<String>().join(' '));
+  if (searchable
+      .replaceAll(' ', '')
+      .contains(normalizedQuery.replaceAll(' ', ''))) {
+    return true;
+  }
+  final words = searchable.split(' ');
+  return normalizedQuery
+      .split(' ')
+      .every((term) => words.any((word) => word.startsWith(term)));
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   supabaseAvailable = SupabaseConfig.isConfigured;
@@ -86,6 +107,7 @@ class _AuthScreenState extends State<AuthScreen> {
   String _playerTeam = 'All teams';
   String _playerFormat = 'All formats';
   String _playerPeriod = 'All time';
+  String _playerSort = 'Name A–Z';
   bool _weeklyDigest = false;
   bool _loadingPlayers = false;
   String? _playerLoadError;
@@ -1287,22 +1309,21 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   List<PlayerRecord> get _filteredPlayers {
-    final query = _playerSearchController.text.trim().toLowerCase();
-    return _directoryPlayers.where((player) {
-      final searchMatch =
-          query.isEmpty ||
-          [
-            player.name,
-            aliases[player.playerId],
-            player.country,
-            player.role,
-            player.team,
-            player.battingStyle,
-            player.bowlingStyle,
-          ].whereType<String>().any(
-            (field) => field.toLowerCase().contains(query),
-          );
-      return searchMatch &&
+    final query = _playerSearchController.text.trim();
+    final players = _directoryPlayers.where((player) {
+      final searchable = [
+        player.name,
+        player.name.split(' ').reversed.join(' '),
+        aliases[player.playerId],
+        player.country,
+        player.role,
+        player.team,
+        player.battingStyle,
+        player.bowlingStyle,
+        ...player.teams,
+        ...player.formats,
+      ];
+      return _matchesSearchQuery(query, searchable) &&
           (_playerCountry == 'All countries' ||
               player.country == _playerCountry) &&
           (_playerRole == 'All roles' || player.role == _playerRole) &&
@@ -1316,6 +1337,35 @@ class _AuthScreenState extends State<AuthScreen> {
               player.formats.contains(_playerFormat)) &&
           _matchesPlayerPeriod(player);
     }).toList();
+    players.sort((a, b) {
+      final order = switch (_playerSort) {
+        'Most matches' => (b.matchCount ?? 0).compareTo(a.matchCount ?? 0),
+        'Newest data' => (b.lastYear ?? 0).compareTo(a.lastYear ?? 0),
+        _ => _normalizeSearchText(
+          a.name,
+        ).compareTo(_normalizeSearchText(b.name)),
+      };
+      return order == 0 ? a.name.compareTo(b.name) : order;
+    });
+    return players;
+  }
+
+  List<String> get _playerSearchSuggestions {
+    final query = _playerSearchController.text.trim();
+    if (_normalizeSearchText(query).length < 2) return const [];
+    return {
+      ..._filteredPlayers.take(4).map((player) => player.name),
+      ..._availableTeams.where((team) => _matchesSearchQuery(query, [team])),
+    }.take(5).toList();
+  }
+
+  void _selectSearchSuggestion(String value) {
+    _playerSearchController.value = TextEditingValue(
+      text: value,
+      selection: TextSelection.collapsed(offset: value.length),
+    );
+    search(value);
+    FocusScope.of(context).unfocus();
   }
 
   bool _matchesPlayerPeriod(PlayerRecord player) {
@@ -1434,8 +1484,30 @@ class _AuthScreenState extends State<AuthScreen> {
                   ),
           ),
         ),
+        if (_playerSearchSuggestions.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 2,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const Text(
+                'Suggestions',
+                style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+              ),
+              for (final suggestion in _playerSearchSuggestions)
+                ActionChip(
+                  label: Text(suggestion),
+                  onPressed: () => _selectSearchSuggestion(suggestion),
+                ),
+            ],
+          ),
+        ],
         const SizedBox(height: 11),
-        Row(
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             OutlinedButton.icon(
               onPressed: _showPlayerFilters,
@@ -1446,12 +1518,28 @@ class _AuthScreenState extends State<AuthScreen> {
                     : 'Filters · $_activePlayerFilterCount',
               ),
             ),
-            const SizedBox(width: 10),
             Text(
               '${players.length} players',
               style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
             ),
-            const Spacer(),
+            DropdownButton<String>(
+              value: _playerSort,
+              hint: const Text('Sort'),
+              items: const [
+                DropdownMenuItem(value: 'Name A–Z', child: Text('Name A–Z')),
+                DropdownMenuItem(
+                  value: 'Most matches',
+                  child: Text('Most matches'),
+                ),
+                DropdownMenuItem(
+                  value: 'Newest data',
+                  child: Text('Newest data'),
+                ),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _playerSort = value);
+              },
+            ),
             if (_activePlayerFilterCount > 0)
               TextButton(
                 onPressed: () => setState(() {
@@ -1762,25 +1850,22 @@ class _AuthScreenState extends State<AuthScreen> {
     final tournament = tournaments.contains(_historyEvent)
         ? _historyEvent
         : 'All tournaments';
-    final query = _playerSearchController.text.trim().toLowerCase();
+    final query = _playerSearchController.text.trim();
     final players = _directoryPlayers
         .where(
-          (player) =>
-              query.isEmpty ||
-              [
-                player.name,
-                aliases[player.playerId],
-                player.country,
-                player.role,
-                player.team,
-                ...player.teams,
-              ].whereType<String>().any(
-                (value) => value.toLowerCase().contains(query),
-              ),
+          (player) => _matchesSearchQuery(query, [
+            player.name,
+            player.name.split(' ').reversed.join(' '),
+            aliases[player.playerId],
+            player.country,
+            player.role,
+            player.team,
+            ...player.teams,
+          ]),
         )
         .toList();
     final teams = _availableTeams
-        .where((team) => query.isEmpty || team.toLowerCase().contains(query))
+        .where((team) => _matchesSearchQuery(query, [team]))
         .toList();
     final matches = sourceMatches.where((match) {
       final fields = [
@@ -1793,8 +1878,7 @@ class _AuthScreenState extends State<AuthScreen> {
         match.winner,
         match.matchDate,
       ].whereType<String>();
-      return (query.isEmpty ||
-              fields.any((field) => field.toLowerCase().contains(query))) &&
+      return _matchesSearchQuery(query, fields) &&
           (season == 'All seasons' || match.season == season) &&
           (tournament == 'All tournaments' || match.eventName == tournament);
     }).toList();
@@ -2104,9 +2188,9 @@ class _AuthScreenState extends State<AuthScreen> {
   );
 
   Widget _teamDirectory() {
-    final query = _playerSearchController.text.trim().toLowerCase();
+    final query = _playerSearchController.text.trim();
     final teams = _availableTeams
-        .where((team) => team.toLowerCase().contains(query))
+        .where((team) => _matchesSearchQuery(query, [team]))
         .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2256,7 +2340,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Widget _matchDirectory() {
-    final query = _playerSearchController.text.trim().toLowerCase();
+    final query = _playerSearchController.text.trim();
     final matches = (_directoryMatches ?? const <MatchRecord>[]).where((match) {
       final fields = [
         ...match.teams,
@@ -2267,8 +2351,7 @@ class _AuthScreenState extends State<AuthScreen> {
         match.season,
         match.winner,
       ].whereType<String>();
-      return query.isEmpty ||
-          fields.any((field) => field.toLowerCase().contains(query));
+      return _matchesSearchQuery(query, fields);
     }).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

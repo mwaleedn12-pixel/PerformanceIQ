@@ -7,13 +7,22 @@ import '../models/player_record.dart';
 import 'showcase.dart';
 
 typedef RowData = Map<String, dynamic>;
-double distance(RowData a, RowData b) {
-  double d(String k, int scale) => ((a[k] as num) - (b[k] as num)) / scale;
-  return sqrt(
-    pow(d('strike_rate', 50), 2) +
-        pow(d('average', 20), 2) +
-        pow(d('consistency', 30), 2),
-  );
+double distance(RowData a, RowData b, {bool bowling = false}) {
+  final deltas = <double>[];
+  void add(String key, double scale) {
+    final left = a[key], right = b[key];
+    if (left is num && right is num) deltas.add((left - right) / scale);
+  }
+  add('strike_rate', 50);
+  add('average', 20);
+  add('consistency', 30);
+  if (bowling && a['legal'] >= 100 && b['legal'] >= 100) {
+    add('economy', 2);
+    final aWickets = 6 * a['wickets'] / a['legal'];
+    final bWickets = 6 * b['wickets'] / b['legal'];
+    deltas.add((aWickets - bWickets) / 1.5);
+  }
+  return sqrt(deltas.map((d) => d * d).reduce((sum, d) => sum + d) / deltas.length);
 }
 
 List<RowData> table(List games) {
@@ -109,6 +118,7 @@ class Scouting extends StatefulWidget {
 class _ScoutingState extends State<Scouting> {
   String? id, team;
   String query = '';
+  bool includeBowling = true;
   final selected = <String>{};
   final roles = <String, String>{};
   late final data = league();
@@ -137,7 +147,7 @@ class _ScoutingState extends State<Scouting> {
           orElse: () => pool.first,
         );
         final near = pool.where((p) => p != focus).toList()
-          ..sort((a, b) => distance(a, focus).compareTo(distance(b, focus)));
+          ..sort((a, b) => distance(a, focus, bowling: includeBowling).compareTo(distance(b, focus, bowling: includeBowling)));
         final games = store['matches'] as List;
         final teams = table(games);
         final target = team ?? teams.first['team'] as String;
@@ -225,11 +235,16 @@ class _ScoutingState extends State<Scouting> {
             const Text(
               'Percent of qualifying players at or below this value. Closest profiles by scaled Euclidean distance:',
             ),
+            SwitchListTile(
+              title: const Text('Include bowling profile when both have 100+ legal balls'),
+              value: includeBowling,
+              onChanged: (value) => setState(() => includeBowling = value),
+            ),
             for (final r in near.take(3))
               ListTile(
                 leading: PlayerAvatar(profiles[r['player_id']]!),
                 title: Text(r['name']),
-                trailing: Text(distance(r, focus).toStringAsFixed(2)),
+                trailing: Text(distance(r, focus, bowling: includeBowling).toStringAsFixed(2)),
               ),
             const Divider(),
             Text(

@@ -10,6 +10,7 @@
 - FR-24 now uses normalized module search across players, teams, matches and history, with player suggestions and name/match-count/latest-data sorting.
 - FR-26 now explains the model's recent-form input and baseline. FR-28 squad selection now supports role assignment, historical batting/bowling sample indicators, and a wicketkeeper completeness check.
 - FR-29 scouting now summarizes opponent run rates against a selected team by Powerplay, Middle and Death phases, with minimum sample thresholds.
+- FR-30 player similarity can optionally compare bowling economy and wicket rate when both players have enough bowling sample, alongside batting metrics.
 - Phases 1–2. Restored Android in isolation, offline pub get resolved, layout and wicket regressions tested. APK attempt returned No Android SDK.
 - Phases 3–6. Material shell, Inter, launch flow, real Supabase Auth integration, and guest settings added. Android camera and auth callback tests pending.
 - Phases 7–9. Added profile sections, stats, rankings, scorecard chart, saved reports, administrator validation tool and new SQL migration. Remote rollout pending.

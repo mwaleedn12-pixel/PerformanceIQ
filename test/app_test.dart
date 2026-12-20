@@ -1,5 +1,5 @@
-import 'package:performance_iq/features/mesh.dart';
-import 'package:flutter/foundation.dart';
+import 'package:performance_iq/core/local.dart';
+
 import 'package:flutter/services.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -50,6 +50,7 @@ PlayerFormatStats stats(String name, List balls) =>
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
+    await league();
     final f = File('assets/Inter.ttf');
     if (f.existsSync()) {
       await (FontLoader('Inter')
@@ -129,39 +130,63 @@ void main() {
       'Get started',
       'Sign in',
       'Continue as guest',
-      'Explore',
+      'Players',
+      'Matches',
       'Compare',
-      'AI Analyst',
-      'Profile',
+      'Saved',
     ]) {
       final f = find.text(label).last;
       await t.ensureVisible(f);
+      debugPrint('Testing $label');
       await t.tap(f);
+      await t.runAsync(
+        () async => Future<void>.delayed(const Duration(milliseconds: 80)),
+      );
       await t.pumpAndSettle();
       if (label == 'Sign in') {
         expect(find.text('Enter a valid email address'), findsOneWidget);
       }
       expect(t.takeException(), isNull, reason: label);
+      if (label == 'Players') {
+        final field = find.byType(TextField).first;
+        await t.enterText(field, 'V. Kohli');
+        await t.pump(const Duration(milliseconds: 350));
+        expect(find.text('Virat Kohli'), findsOneWidget);
+        await t.ensureVisible(find.text('Virat Kohli'));
+        await t.tap(find.text('Virat Kohli'));
+        await t.pump();
+        await t.runAsync(
+          () async => Future<void>.delayed(const Duration(milliseconds: 150)),
+        );
+        await t.pumpAndSettle();
+        expect(find.text('Also listed as V Kohli'), findsOneWidget);
+        await t.tap(find.byTooltip('Favorite'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Batting'));
+        await t.pumpAndSettle();
+        expect(find.text('HS'), findsWidgets);
+        await t.pageBack();
+        await t.pumpAndSettle();
+        await t.enterText(field, 'babar azam');
+        await t.pump(const Duration(milliseconds: 350));
+        expect(find.text('Babar Azam'), findsOneWidget);
+      }
+      if (label == 'Saved') {
+        final reloaded = Account(null);
+        await reloaded.load();
+        expect(reloaded.data['players'], contains('ba607b88'));
+        expect(find.text('Virat Kohli'), findsOneWidget);
+      }
     }
   });
-  testWidgets('photo and model fallback', (t) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+  testWidgets('photo fallback', (t) async {
     await t.pumpWidget(
-      MaterialApp(home: Scaffold(body: Showcase(samplePlayers[1]))),
+      MaterialApp(
+        home: Scaffold(
+          body: PlayerAvatar(PlayerRecord.fromSupabase({'name': 'R Sharma'})),
+        ),
+      ),
     );
     expect(find.text('RS'), findsOneWidget);
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    await t.tap(find.text('3D view'));
-    await t.pumpAndSettle();
-    expect(find.textContaining('Representative avatar'), findsOneWidget);
-    final stage = find.byType(KitStage);
-    expect(stage, findsOneWidget);
-    await t.drag(stage, const Offset(90, 0));
-    await t.pump();
-    await t.tap(find.byTooltip('Reset camera'));
-    await t.pumpAndSettle();
-    debugDefaultTargetPlatformOverride = null;
-    expect(modelFor(samplePlayers[1]), endsWith('.glb'));
   });
 }

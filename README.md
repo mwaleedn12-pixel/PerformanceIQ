@@ -1,10 +1,18 @@
 # PerformanceIQ
 
-**Beyond the Score.** A Flutter semester project for exploring cricket performance. The guest demo uses a [Cricsheet PSL archive](https://cricsheet.org/downloads/psl_json.zip) of 357 historical matches and 460 players, from February 2016 through May 2026. Data © Cricsheet under [ODC-By 1.0](https://opendatacommons.org/licenses/by/1.0/). The archive is bundled in compressed form with derived totals and a forecast model. Data is historical.
+**Beyond the Score.** Search historical international and domestic matches as a guest. The offline archive uses [Cricsheet JSON](https://cricsheet.org/downloads/) and its [register](https://cricsheet.org/register/people.csv). Data © Cricsheet under [ODC-By 1.0](https://opendatacommons.org/licenses/by/1.0/). See [coverage](docs/coverage.json), [APK verification](docs/release-verification.json) and [portrait credits](PLAYER_ASSETS.md). All totals are limited to available matches.
 
-<img src="docs/screenshots/home.png" width="220" alt="Flutter home preview"> <img src="docs/screenshots/model.png" width="220" alt="Representative avatar"> <img src="docs/screenshots/match.png" width="220" alt="Historical PSL match">
+## Refresh the offline archive
 
-These are Flutter widget renders. The [Babar Azam image](https://commons.wikimedia.org/wiki/File:Babar_Azam.png) is credited to Pakistan Cricket on YouTube under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). See PLAYER_ASSETS.md.
+Download all_json.zip as build/world.zip and the register as build/people.csv from Cricsheet. Run these commands from the repository root with Python 3.11 or later. Supply all desired ZIPs in the same bundle command. The first occurrence of each match ID wins. Use a clean staging directory for a new snapshot.
+
+```powershell
+python tools/bundle.py build/people.csv build/world.zip
+flutter build apk --release
+python tools/verify_release.py
+```
+
+The Flutter asset index contains match metadata, team totals and rankings. Player histories are grouped by Cricsheet ID prefix and read on demand. Each scorecard points to an individually compressed block in assets/cards. The bundle command accepts the complete archive directly. The administrative dataset preview and Supabase import remain separate workflows for smaller batches.
 
 ## Start here
 
@@ -16,7 +24,7 @@ flutter devices
 flutter run
 ```
 
-The app supports analysis of player form, teams, head-to-head results, innings and phases, searchable history, rankings, a scouting lab, deterministic analyst queries and statistical match summaries. Open a player for photos, representative 3D kits and the run forecast. Supabase accounts, remote tables and optional AI summaries need separate setup.
+The app supports analysis of player form, teams, head-to-head results, innings and phases, searchable history, rankings, a scouting lab, deterministic analyst queries and statistical match summaries. Open a player for available statistics, analysis and the run forecast. Supabase accounts, remote tables and optional AI summaries need separate setup.
 
 - [User guide](USER_GUIDE.md) and [configuration](CONFIGURATION.md)
 - [Architecture](ARCHITECTURE.md), [database](DATABASE.md) and [Supabase setup](SUPABASE_SETUP.md)
@@ -41,10 +49,10 @@ Install Flutter 3.35+ and Dart 3.9+, then run:
 
 ```sh
 flutter pub get
-flutter run --dart-define=SUPABASE_URL=https://xiytslnscinehqvczxux.supabase.co --dart-define=SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY
+flutter run
 ```
 
-The publishable key is passed to the mobile client at build time. Never put the
+The default project includes its publishable key. For a different project, pass both SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY with --dart-define. Never put the
 Supabase secret key in Flutter code, a `--dart-define`, or a committed file.
 
 ## Load the Cricsheet dataset

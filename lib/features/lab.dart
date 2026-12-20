@@ -1,3 +1,4 @@
+import '../core/supabase_config.dart';
 import 'scouting.dart';
 import '../core/local.dart';
 import 'package:flutter/material.dart';
@@ -25,8 +26,8 @@ Future<List<Map<String, dynamic>>> ranking(
   int minimum = 1,
   int offset = 0,
 }) async {
-  if (db == null) {
-    return offlineRanks(metric, minimum, offset);
+  if (!SupabaseConfig.remoteArchive) {
+    return offlineRanks(metric, minimum, offset, format);
   }
   var q = db!
       .rpc('rankings', params: {'fmt': format})

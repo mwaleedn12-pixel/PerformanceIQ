@@ -1,3 +1,5 @@
+import 'core/design.dart' show light;
+import 'features/career.dart';
 import 'features/lab.dart';
 import 'features/showcase.dart';
 import 'dart:convert';
@@ -10,10 +12,10 @@ import 'core/supabase_config.dart';
 import 'models/player_record.dart';
 import 'player_profile_screen.dart' show PlayerFormatStats;
 
-const _compareLime = Color(0xFF00D4FF);
-const _compareBlue = Color(0xFF65C9D5);
-const _comparePanel = Color(0xFF131C30);
-const _compareMuted = Color(0xFF94A3B8);
+const _compareLime = Color(0xFF008D82);
+const _compareBlue = Color(0xFF277E92);
+Color get _comparePanel => light.value ? Colors.white : const Color(0xFF131C30);
+const _compareMuted = Color(0xFF71849A);
 
 class PlayerComparisonScreen extends StatefulWidget {
   const PlayerComparisonScreen({
@@ -47,6 +49,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
   }
 
   Future<List<Map<String, dynamic>>> _loadMatches() async {
+    if (!SupabaseConfig.remoteArchive) return [];
     final teams = {..._playerTeams(_first), ..._playerTeams(_second)}.toList();
     if (teams.isEmpty) {
       throw StateError(
@@ -63,7 +66,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
               'select': 'match_id,match_date,match_type,teams,full_data',
               'teams': filter,
               'order': 'match_date.desc,match_id.desc',
-              if (!SupabaseConfig.isConfigured &&
+              if (!SupabaseConfig.remoteArchive &&
                   [_first, _second].every((p) => p.playerId != null))
                 'iq_players': [
                   _first,
@@ -105,13 +108,13 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
     final selected = await showModalBottomSheet<PlayerRecord>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF0D1526),
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (context) => _PlayerPickerSheet(
         players: widget.players,
-        excluded: first ? _second.name : _first.name,
+        excluded: first ? _second.key : _first.key,
       ),
     );
     if (selected == null || !mounted) return;
@@ -143,184 +146,204 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
       backgroundColor: const Color(0xFF080D1A),
       title: const Text('Player comparison', style: TextStyle(fontSize: 15)),
     ),
-    body: SafeArea(
-      child: FutureBuilder<List<Map<String, dynamic>>>(
-        future: _matchesFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(color: _compareLime),
-            );
-          }
-          if (snapshot.hasError) return _errorState(snapshot.error.toString());
-          final rows = snapshot.data ?? const <Map<String, dynamic>>[];
-          final formats = {'All formats', ...rows.map(_formatForRow)}.toList()
-            ..removeWhere((format) => format.isEmpty)
-            ..sort();
-          if (!formats.contains('All formats')) {
-            formats.insert(0, 'All formats');
-          }
-          final format = formats.contains(_format) ? _format : 'All formats';
-          final a = _collectStats(_first, rows, format, _period);
-          final b = _collectStats(_second, rows, format, _period);
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
-            children: [
-              TextButton.icon(
-                onPressed: () => showReport(
-                  context,
-                  'Cricsheet • ${_first.name} vs ${_second.name} • $format / $_period\nRuns: ${a.runs} / ${b.runs} • Wickets: ${a.wickets} / ${b.wickets}',
-                ),
-                icon: const Icon(Icons.bookmark_add),
-                label: const Text('Save comparison'),
-              ),
-              const Text(
-                'Head-to-head player view',
-                style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 5),
-              const Text(
-                'Compare aligned career metrics from the same match archive.',
-                style: TextStyle(color: _compareMuted, fontSize: 12),
-              ),
-              const SizedBox(height: 17),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  onPressed: _openMatchupExplorer,
-                  icon: const Icon(Icons.sports_cricket_rounded, size: 16),
-                  label: const Text('Explore batter vs bowler matchup'),
-                ),
-              ),
-              const SizedBox(height: 9),
-              Row(
-                children: [
-                  Expanded(child: _playerCard(_first, first: true)),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 8),
-                    child: Text(
-                      'VS',
+    body: !SupabaseConfig.remoteArchive
+        ? PairView(
+            _first,
+            _second,
+            () => _choosePlayer(first: true),
+            () => _choosePlayer(first: false),
+            _openMatchupExplorer,
+            key: ValueKey((_first.key, _second.key)),
+          )
+        : SafeArea(
+            child: FutureBuilder<List<Map<String, dynamic>>>(
+              future: _matchesFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(
+                    child: CircularProgressIndicator(color: _compareLime),
+                  );
+                }
+                if (snapshot.hasError) {
+                  return _errorState(snapshot.error.toString());
+                }
+                final rows = snapshot.data ?? const <Map<String, dynamic>>[];
+                final formats =
+                    {'All formats', ...rows.map(_formatForRow)}.toList()
+                      ..removeWhere((format) => format.isEmpty)
+                      ..sort();
+                if (!formats.contains('All formats')) {
+                  formats.insert(0, 'All formats');
+                }
+                final format = formats.contains(_format)
+                    ? _format
+                    : 'All formats';
+                final a = _collectStats(_first, rows, format, _period);
+                final b = _collectStats(_second, rows, format, _period);
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+                  children: [
+                    TextButton.icon(
+                      onPressed: () => showReport(
+                        context,
+                        'Cricsheet • ${_first.name} vs ${_second.name} • $format / $_period\nRuns: ${a.runs} / ${b.runs} • Wickets: ${a.wickets} / ${b.wickets}',
+                      ),
+                      icon: const Icon(Icons.bookmark_add),
+                      label: const Text('Save comparison'),
+                    ),
+                    const Text(
+                      'Head-to-head player view',
                       style: TextStyle(
-                        color: _compareMuted,
+                        fontSize: 25,
                         fontWeight: FontWeight.w800,
-                        fontSize: 10,
                       ),
                     ),
-                  ),
-                  Expanded(child: _playerCard(_second, first: false)),
-                ],
-              ),
-              const SizedBox(height: 13),
-              Wrap(
-                spacing: 9,
-                runSpacing: 8,
-                children: [
-                  _filterDropdown(
-                    'Format',
-                    format,
-                    formats,
-                    (value) => setState(() => _format = value),
-                  ),
-                  _filterDropdown('Period', _period, const [
-                    'All time',
-                    '2020–present',
-                    '2015–2019',
-                    '2010–2014',
-                    'Before 2010',
-                  ], (value) => setState(() => _period = value)),
-                ],
-              ),
-              const SizedBox(height: 17),
-              _sampleContext(rows, a, b, format),
-              const SizedBox(height: 13),
-              _metricRow(
-                'Matches',
-                '${a.matches}',
-                '${b.matches}',
-                a.matches.toDouble(),
-                b.matches.toDouble(),
-              ),
-              _metricRow(
-                'Runs',
-                '${a.runs}',
-                '${b.runs}',
-                a.runs.toDouble(),
-                b.runs.toDouble(),
-              ),
-              _metricRow(
-                'Batting average',
-                a.battingAverage,
-                b.battingAverage,
-                a.average,
-                b.average,
-              ),
-              _metricRow(
-                'Strike rate',
-                a.strikeRate,
-                b.strikeRate,
-                a.strikeRateValue,
-                b.strikeRateValue,
-              ),
-              _metricRow(
-                '50s / 100s',
-                '${a.fifties} / ${a.hundreds}',
-                '${b.fifties} / ${b.hundreds}',
-                (a.fifties + a.hundreds * 2).toDouble(),
-                (b.fifties + b.hundreds * 2).toDouble(),
-              ),
-              _metricRow(
-                'Wickets',
-                '${a.wickets}',
-                '${b.wickets}',
-                a.wickets.toDouble(),
-                b.wickets.toDouble(),
-              ),
-              _metricRow(
-                'Bowling average',
-                a.bowlingAverage,
-                b.bowlingAverage,
-                a.bowlingAverageValue,
-                b.bowlingAverageValue,
-                lowerIsBetter: true,
-              ),
-              _metricRow(
-                'Economy',
-                a.economy,
-                b.economy,
-                a.economyValue,
-                b.economyValue,
-                lowerIsBetter: true,
-              ),
-              _metricRow(
-                'Catches',
-                '${a.catches}',
-                '${b.catches}',
-                a.catches.toDouble(),
-                b.catches.toDouble(),
-              ),
-              _metricRow(
-                'Run-outs / stumpings',
-                '${a.runOuts} / ${a.stumpings}',
-                '${b.runOuts} / ${b.stumpings}',
-                (a.runOuts + a.stumpings).toDouble(),
-                (b.runOuts + b.stumpings).toDouble(),
-              ),
-              const SizedBox(height: 6),
-              _playerMatchupCard(_collectMatchups(rows, format, _period)),
-              const SizedBox(height: 11),
-              const Text(
-                'Bars scale each metric to the higher value in this comparison. Bowling average and economy use lower-is-better scaling. Figures are descriptive and do not adjust for role, conditions, or opposition strength.',
-                style: TextStyle(
-                  color: Color(0xFF94A3B8),
-                  fontSize: 10,
-                  height: 1.5,
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    ),
+                    const SizedBox(height: 5),
+                    const Text(
+                      'Compare aligned career metrics from the same match archive.',
+                      style: TextStyle(color: _compareMuted, fontSize: 12),
+                    ),
+                    const SizedBox(height: 17),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        onPressed: _openMatchupExplorer,
+                        icon: const Icon(
+                          Icons.sports_cricket_rounded,
+                          size: 16,
+                        ),
+                        label: const Text('Explore batter vs bowler matchup'),
+                      ),
+                    ),
+                    const SizedBox(height: 9),
+                    Row(
+                      children: [
+                        Expanded(child: _playerCard(_first, first: true)),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 8),
+                          child: Text(
+                            'VS',
+                            style: TextStyle(
+                              color: _compareMuted,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 10,
+                            ),
+                          ),
+                        ),
+                        Expanded(child: _playerCard(_second, first: false)),
+                      ],
+                    ),
+                    const SizedBox(height: 13),
+                    Wrap(
+                      spacing: 9,
+                      runSpacing: 8,
+                      children: [
+                        _filterDropdown(
+                          'Format',
+                          format,
+                          formats,
+                          (value) => setState(() => _format = value),
+                        ),
+                        _filterDropdown('Period', _period, const [
+                          'All time',
+                          '2020–present',
+                          '2015–2019',
+                          '2010–2014',
+                          'Before 2010',
+                        ], (value) => setState(() => _period = value)),
+                      ],
+                    ),
+                    const SizedBox(height: 17),
+                    _sampleContext(rows, a, b, format),
+                    const SizedBox(height: 13),
+                    _metricRow(
+                      'Matches',
+                      '${a.matches}',
+                      '${b.matches}',
+                      a.matches.toDouble(),
+                      b.matches.toDouble(),
+                    ),
+                    _metricRow(
+                      'Runs',
+                      '${a.runs}',
+                      '${b.runs}',
+                      a.runs.toDouble(),
+                      b.runs.toDouble(),
+                    ),
+                    _metricRow(
+                      'Batting average',
+                      a.battingAverage,
+                      b.battingAverage,
+                      a.average,
+                      b.average,
+                    ),
+                    _metricRow(
+                      'Strike rate',
+                      a.strikeRate,
+                      b.strikeRate,
+                      a.strikeRateValue,
+                      b.strikeRateValue,
+                    ),
+                    _metricRow(
+                      '50s / 100s',
+                      '${a.fifties} / ${a.hundreds}',
+                      '${b.fifties} / ${b.hundreds}',
+                      (a.fifties + a.hundreds * 2).toDouble(),
+                      (b.fifties + b.hundreds * 2).toDouble(),
+                    ),
+                    _metricRow(
+                      'Wickets',
+                      '${a.wickets}',
+                      '${b.wickets}',
+                      a.wickets.toDouble(),
+                      b.wickets.toDouble(),
+                    ),
+                    _metricRow(
+                      'Bowling average',
+                      a.bowlingAverage,
+                      b.bowlingAverage,
+                      a.bowlingAverageValue,
+                      b.bowlingAverageValue,
+                      lowerIsBetter: true,
+                    ),
+                    _metricRow(
+                      'Economy',
+                      a.economy,
+                      b.economy,
+                      a.economyValue,
+                      b.economyValue,
+                      lowerIsBetter: true,
+                    ),
+                    _metricRow(
+                      'Catches',
+                      '${a.catches}',
+                      '${b.catches}',
+                      a.catches.toDouble(),
+                      b.catches.toDouble(),
+                    ),
+                    _metricRow(
+                      'Run-outs / stumpings',
+                      '${a.runOuts} / ${a.stumpings}',
+                      '${b.runOuts} / ${b.stumpings}',
+                      (a.runOuts + a.stumpings).toDouble(),
+                      (b.runOuts + b.stumpings).toDouble(),
+                    ),
+                    const SizedBox(height: 6),
+                    _playerMatchupCard(_collectMatchups(rows, format, _period)),
+                    const SizedBox(height: 11),
+                    const Text(
+                      'Bars scale each metric to the higher value in this comparison. Bowling average and economy use lower-is-better scaling. Figures are descriptive and do not adjust for role, conditions, or opposition strength.',
+                      style: TextStyle(
+                        color: Color(0xFF71849A),
+                        fontSize: 10,
+                        height: 1.5,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
   );
 
   Widget _playerCard(PlayerRecord player, {required bool first}) => InkWell(
@@ -376,12 +399,12 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
     decoration: BoxDecoration(
       color: _comparePanel,
       borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: const Color(0xFF263956)),
+      border: Border.all(color: const Color(0xFF9FAFBF)),
     ),
     child: DropdownButton<String>(
       value: value,
       underline: const SizedBox.shrink(),
-      dropdownColor: const Color(0xFF0D1526),
+      dropdownColor: Theme.of(context).colorScheme.surfaceContainer,
       style: const TextStyle(color: Color(0xFFDAE6FF), fontSize: 11),
       items: options
           .map(
@@ -415,7 +438,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
       decoration: BoxDecoration(
         color: const Color(0xFF103550),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF263956)),
+        border: Border.all(color: const Color(0xFF9FAFBF)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -484,7 +507,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
       decoration: BoxDecoration(
         color: _comparePanel,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF263956)),
+        border: Border.all(color: const Color(0xFF9FAFBF)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -514,7 +537,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
               const Text(
                 'VS',
                 style: TextStyle(
-                  color: Color(0xFF94A3B8),
+                  color: Color(0xFF71849A),
                   fontSize: 8,
                   fontWeight: FontWeight.w800,
                 ),
@@ -540,7 +563,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
                   value: firstBar,
                   minHeight: 4,
                   color: _compareLime,
-                  backgroundColor: const Color(0xFF263956),
+                  backgroundColor: const Color(0xFF9FAFBF),
                 ),
               ),
               const SizedBox(width: 7),
@@ -549,7 +572,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
                   value: secondBar,
                   minHeight: 4,
                   color: _compareBlue,
-                  backgroundColor: const Color(0xFF263956),
+                  backgroundColor: const Color(0xFF9FAFBF),
                 ),
               ),
             ],
@@ -764,7 +787,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
   Widget _playerMatchupCard(_MatchupPair pair) => Container(
     padding: const EdgeInsets.all(15),
     decoration: BoxDecoration(
-      color: const Color(0xFF0D1526),
+      color: Theme.of(context).colorScheme.surfaceContainer,
       borderRadius: BorderRadius.circular(15),
       border: Border.all(color: const Color(0xFF285177)),
     ),
@@ -798,7 +821,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
         const SizedBox(height: 8),
         const Text(
           'Ball-by-ball matchup is counted only where both players appear and one faced the other. Runs are batter runs; balls exclude wides. Bowler-credit dismissals exclude run-outs and other non-bowler dismissals.',
-          style: TextStyle(color: Color(0xFF94A3B8), fontSize: 9, height: 1.45),
+          style: TextStyle(color: Color(0xFF71849A), fontSize: 9, height: 1.45),
         ),
       ],
     ),
@@ -904,12 +927,11 @@ class _PlayerPickerSheetState extends State<_PlayerPickerSheet> {
     final players = widget.players
         .where(
           (player) =>
-              player.name != widget.excluded &&
+              player.key != widget.excluded &&
               (query.isEmpty ||
-                  player.name.toLowerCase().contains(query) ||
+                  player.matches(query) ||
                   player.team.toLowerCase().contains(query)),
         )
-        .take(100)
         .toList();
     return SafeArea(
       child: SizedBox(

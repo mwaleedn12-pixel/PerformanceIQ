@@ -1,7 +1,7 @@
 name: performance_iq
 description: Cricket analytics and intelligence platform.
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.2.0+3
 
 environment:
   sdk: '>=3.9.0 <4.0.0'
@@ -10,10 +10,10 @@ dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
+  archive: ^3.6.1
   http: ^1.6.0
   supabase_flutter: ^2.18.5
   shared_preferences: ^2.5.6
-  model_viewer_plus: ^1.10.0
 
 dev_dependencies:
   flutter_test:
@@ -30,5 +30,5 @@ flutter:
     - assets/league.gz
     - assets/OFL.txt
     - assets/models/forecast.json
-    - assets/models/generic/
+    - assets/cards/
     - assets/images/players/

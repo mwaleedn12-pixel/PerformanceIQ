@@ -1,16 +1,53 @@
+import 'package:flutter/foundation.dart' show compute;
 import 'dart:convert';
-import 'dart:io';
+import 'inflate_native.dart' if (dart.library.js_interop) 'inflate_web.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 Future<Map<String, dynamic>>? _data;
-Future<Map<String, dynamic>> league() => _data ??= rootBundle
-    .load('assets/league.gz')
-    .then(
-      (bytes) =>
-          jsonDecode(utf8.decode(gzip.decode(Uint8List.sublistView(bytes))))
-              as Map<String, dynamic>,
-    );
+Future<Map<String, dynamic>> league() => _data ??= loadIndex();
+Future<Map<String, dynamic>> loadIndex() async {
+  try {
+    final bytes = await rootBundle.load('assets/league.gz');
+    return await compute(decodeIndex, Uint8List.sublistView(bytes));
+  } catch (_) {
+    _data = null;
+    rethrow;
+  }
+}
+
+Map<String, dynamic> decodeIndex(Uint8List bytes) =>
+    jsonDecode(utf8.decode(inflateArchive(bytes))) as Map<String, dynamic>;
+
+Future<Map<String, dynamic>> card(Map game) async {
+  final [part, start, size] = game['card'] as List;
+  final bytes = await rootBundle.load('assets/cards/$part.bin');
+  return decodeIndex(Uint8List.sublistView(bytes, start, start + size));
+}
+
+String flag(String team) =>
+    const {
+      'India': '🇮🇳',
+      'Pakistan': '🇵🇰',
+      'Australia': '🇦🇺',
+      'Sri Lanka': '🇱🇰',
+      'South Africa': '🇿🇦',
+      'Zimbabwe': '🇿🇼',
+      'Bangladesh': '🇧🇩',
+      'New Zealand': '🇳🇿',
+      'Afghanistan': '🇦🇫',
+      'England': '🏴󠁧󠁢󠁥󠁮󠁧󠁿',
+      'West Indies': '🏏',
+      'Ireland': '🇮🇪',
+      'Netherlands': '🇳🇱',
+      'Canada': '🇨🇦',
+      'United States of America': '🇺🇸',
+      'Nepal': '🇳🇵',
+      'United Arab Emirates': '🇦🇪',
+      'Namibia': '🇳🇦',
+    }[team] ??
+    '🏏';
+
 Future<http.Response> offline(Uri uri) async {
   final store = await league();
   final params = uri.queryParameters;
@@ -23,8 +60,7 @@ Future<http.Response> offline(Uri uri) async {
   final mid = params['match_id'];
   final page = rows
       .where((r) {
-        if (ids != null &&
-            !(r['lines'] as List).any((l) => ids.contains(l['player_id']))) {
+        if (ids != null && !ids.every((r['ids'] as List).contains)) {
           return false;
         }
         if (mid != null && mid != 'eq.${r["match_id"]}') return false;
@@ -36,18 +72,20 @@ Future<http.Response> offline(Uri uri) async {
       })
       .skip(int.parse(params['offset'] ?? '0'))
       .take(int.parse(params['limit']!));
-  final body = page
-      .map((r) {
-        if (!matches) return jsonEncode(r);
-        final meta = Map.of(r)
-          ..remove('blob')
-          ..remove('lines');
-        final s = jsonEncode(meta);
-        return detail
-            ? '${s.substring(0, s.length - 1)},"full_data":${utf8.decode(gzip.decode(base64Decode(r["blob"])))}}'
-            : s;
-      })
-      .join(',');
+  final items = <Map>[];
+  for (final r in page) {
+    if (!matches) {
+      items.add(r);
+      continue;
+    }
+    final meta = Map.of(r)
+      ..remove('card')
+      ..remove('ids')
+      ..remove('scores');
+    if (detail) meta['full_data'] = await card(r);
+    items.add(meta);
+  }
+  final body = items.map(jsonEncode).join(',');
   return http.Response(
     '[$body]',
     200,
@@ -58,9 +96,17 @@ Future<http.Response> offline(Uri uri) async {
 Future<List<Map<String, dynamic>>> offlineRanks(
   String metric,
   int minimum,
-  int offset,
-) async {
-  final list = ((await league())['ranks'] as List)
+  int offset, [
+  String? format,
+]) async {
+  final source = format == null
+      ? await league()
+      : decodeIndex(
+          Uint8List.sublistView(
+            await rootBundle.load('assets/cards/rank-$format.gz'),
+          ),
+        );
+  final list = (source['ranks'] as List)
       .cast<Map<String, dynamic>>()
       .where(
         (r) =>

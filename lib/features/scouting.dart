@@ -41,22 +41,16 @@ List<RowData> table(List games) {
 Future<String?> playerAnswer(String query) async {
   final store = await league();
   final q = query.toLowerCase();
-  final names = (store['ranks'] as List)
-      .cast<RowData>()
-      .where((r) => q.contains((r['name'] as String).toLowerCase()))
-      .take(2)
-      .toList();
+  final names =
+      (store['ranks'] as List)
+          .cast<RowData>()
+          .where((r) => q.contains((r['name'] as String).toLowerCase()))
+          .toList()
+        ..sort((a, b) => b['name'].length.compareTo(a['name'].length));
   if (names.isEmpty) return null;
-  final lines = <String>['Local • bundled PSL 2016–2026 • Cricsheet'];
-  for (final p in names) {
-    final scores = <int>[];
-    for (final g in store['matches']) {
-      final l = (g['lines'] as List)
-          .where((l) => l['player_id'] == p['player_id'] && l['balls'] > 0)
-          .firstOrNull;
-      if (l != null) scores.add(l['runs']);
-      if (scores.length == 5) break;
-    }
+  final lines = <String>['Local • available matches • Cricsheet'];
+  for (final p in names.take(2)) {
+    final scores = List<int>.from(p['scores']);
     lines.add(
       '${p["name"]} • ${p["matches"]} matches, ${p["runs"]} runs, ${p["wickets"]} wickets. Last batting scores, latest first: ${scores.isEmpty ? "unavailable" : scores.join(", ")}. Consistency: ${p["consistency"]?.toStringAsFixed(1) ?? "insufficient data"}.',
     );
@@ -77,7 +71,7 @@ class _ScoutingState extends State<Scouting> {
   late final data = league();
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('PSL scouting lab')),
+    appBar: AppBar(title: const Text('Scouting lab')),
     body: FutureBuilder(
       future: data,
       builder: (_, snapshot) {
@@ -96,7 +90,7 @@ class _ScoutingState extends State<Scouting> {
             )
             .toList();
         final focus = pool.firstWhere(
-          (p) => p['player_id'] == (id ?? '8a75e999'),
+          (p) => p['player_id'] == (id),
           orElse: () => pool.first,
         );
         final near = pool.where((p) => p != focus).toList()
@@ -116,7 +110,7 @@ class _ScoutingState extends State<Scouting> {
           padding: const EdgeInsets.all(16),
           children: [
             const Text(
-              'Bundled Cricsheet PSL • 2016–2026 • independent of remote filters',
+              'Bundled Cricsheet • available matches • independent of remote filters',
             ),
             ExpansionTile(
               initiallyExpanded: true,
@@ -203,14 +197,12 @@ class _ScoutingState extends State<Scouting> {
               ],
             ),
             TextField(
-              decoration: const InputDecoration(hintText: 'Find PSL players'),
+              decoration: const InputDecoration(hintText: 'Find players'),
               onChanged: (v) => setState(() => query = v.toLowerCase()),
             ),
             for (final r
                 in all
-                    .where(
-                      (r) => r['name'].toString().toLowerCase().contains(query),
-                    )
+                    .where((r) => profiles[r['player_id']]!.matches(query))
                     .take(15))
               CheckboxListTile(
                 title: Text(r['name']),

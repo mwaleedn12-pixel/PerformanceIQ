@@ -1,9 +1,12 @@
-# PerformanceIQ walkthrough
+﻿# PerformanceIQ walkthrough
 
-1. Launch, complete onboarding and choose Continue as guest. Without a key this loads the bundled PSL archive. The latest listed match is historical.
-2. Open the spotlight or type Babar Azam in Explore. Try Photo, 3D view and Stats. Drag the model, flip it, or reset. Star the player. View batting, bowling, fielding, form, DNA and pressure. Predictions shows training coverage and the what-if control.
-3. Use Explore to switch between players, teams, matches and history. Submit a search to remember it. Pull down to refresh public records.
-4. Tap a recent match, inspect over totals and wickets, then Generate report. Give it a unique name and save. Profile reopens it. Use Share on Android or choose PDF and then Save as PDF in the print dialog.
-5. Compare opens players, teams, rankings and the PSL scouting lab. Choose competitors from the cards and save a summary. In the lab inspect win rates, peers or build a historical XI.
-6. Ask the Analyst “Babar Azam form” or “Most wickets”. Check the source and the sample before quoting a figure. Private reports and chat are stored in the current account. Guest data remains on this installation and is shared by guest users. Avoid sensitive content.
-7. Profile contains favorites, format, notification preference, theme and sign-out. Enable Archive notifications to surface unread results from the latest six historical matches for followed teams. There is no background push service. Live accounts require CONFIGURATION.md.
+1. Finish onboarding and choose **Continue as guest**. The worldwide index works offline. All scores and rankings describe historical records.
+2. Tap the home search or **Players**. Search for Virat Kohli, V. Kohli, a team or a country. Select a player to see their recorded appearances. Tap the star to save the player. Guest settings and reports stay on the installation.
+3. Scroll the tab strip to switch between Overview, Batting, Bowling, Fielding, Matches and Analysis. Swipe tables sideways to see all columns. Event rows overlap format totals. Do not add them together. Missing biographical data and undefined rates display an em dash.
+4. Select **Matches** and search by tournament, venue, team or player. Open a scorecard for innings, fall of wickets and charts. Choose **Generate report** and **Save**. Reopen reports in **Saved**. Android also supports sharing and printing.
+5. Open **All teams** on Home for historical squads, results, tournament filters and leaders. The squad includes previous seasons. International team labels indicate representation, not citizenship or current contracts.
+6. Go to **Compare**, then **Player comparison**. Tap either name to select another player. Choose a shared format such as ODI. Use the date and competition filters to narrow the sample. Team comparison, unofficial rankings and scouting are also under Compare.
+7. **Ask the analyst** on Home answers local ranking and form questions. In Analysis, pressure uses the latest 12 available appearances. The original run forecast applies only to qualifying players in its training archive. Home and away splits rely on a partial list of international host cities. Unmapped locations stay unknown.
+8. **Saved** contains account settings, followed players, team preferences, reports and theme. Online accounts and remote services are optional. See CONFIGURATION.md.
+
+The dataset is incomplete. See docs/coverage.json for counts and dates. Use the source ID when verifying matches. Match appearances include all players listed in the Cricsheet lineup. Fielding counts include named participants only.

@@ -5,8 +5,8 @@ abstract final class AppColors {
   static const bg = Color(0xff080d1a),
       surface = Color(0xff0d1526),
       card = Color(0xff131c30),
-      cyan = Color(0xff00d4ff),
-      lime = Color(0xffa3ff12),
+      cyan = Color(0xff00988c),
+      lime = Color(0xff00897b),
       muted = Color(0xff94a3b8),
       purple = Color(0xff8b5cf6);
 }
@@ -19,10 +19,16 @@ abstract final class AppTheme {
       seedColor: AppColors.cyan,
       brightness: day ? Brightness.light : Brightness.dark,
       surface: day ? Colors.white : AppColors.surface,
-      primary: day ? const Color(0xff006078) : AppColors.cyan,
+      primary: day ? const Color(0xff00796f) : AppColors.cyan,
     );
     return ThemeData(
       fontFamily: 'Inter',
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Color(0xff092044),
+        foregroundColor: Colors.white,
+        elevation: 0,
+      ),
+
       useMaterial3: true,
       cardTheme: CardThemeData(
         color: day ? Colors.white : AppColors.card,
@@ -35,7 +41,7 @@ abstract final class AppTheme {
         ),
       ),
       colorScheme: scheme,
-      scaffoldBackgroundColor: day ? const Color(0xffeff5ff) : AppColors.bg,
+      scaffoldBackgroundColor: day ? const Color(0xfff6f9fc) : AppColors.bg,
       navigationBarTheme: NavigationBarThemeData(
         height: 68,
         indicatorColor: scheme.primaryContainer,
@@ -75,7 +81,7 @@ class _LaunchState extends State<Launch> {
 
   Future<void> start() async {
     final prefs = await SharedPreferences.getInstance();
-    light.value = prefs.getBool('day') ?? false;
+    light.value = prefs.getBool('day') ?? true;
     await Future.delayed(const Duration(milliseconds: 1200));
     if (mounted) setState(() => step = prefs.getBool('intro') == true ? 4 : 0);
   }

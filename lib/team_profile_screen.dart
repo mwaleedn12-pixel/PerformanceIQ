@@ -1,3 +1,5 @@
+import 'core/design.dart' show light;
+import 'core/local.dart';
 import 'features/showcase.dart';
 import 'dart:convert';
 
@@ -8,12 +10,30 @@ import 'core/supabase_config.dart';
 import 'models/player_record.dart';
 import 'player_profile_screen.dart';
 
-const _teamLime = Color(0xFF00D4FF);
-const _teamPanel = Color(0xFF131C30);
-const _teamMuted = Color(0xFF94A3B8);
-const _teamLine = Color(0xFF263956);
+const _teamLime = Color(0xFF008D82);
+Color get _teamPanel => light.value ? Colors.white : const Color(0xFF131C30);
+const _teamMuted = Color(0xFF71849A);
+const _teamLine = Color(0xFF9FAFBF);
 
 Future<TeamAnalytics> loadTeamAnalytics(String teamName) async {
+  if (!SupabaseConfig.remoteArchive) {
+    final a = TeamAnalytics();
+    a.leaders = (await league())['leaders'][teamName] ?? {};
+    for (final g in (await league())['matches']) {
+      if (!g['teams'].contains(teamName)) continue;
+      a.addMatch(
+        teamName: teamName,
+        matchId: g['match_id'].toString(),
+        matchDate: g['match_date'],
+        winner: g['winner'],
+        teams: List<String>.from(g['teams']),
+        season: g['season'],
+        tournament: g['event_name'],
+        fullData: {'info': g, 'scores': g['scores']},
+      );
+    }
+    return a;
+  }
   final rows = <Map<String, dynamic>>[];
   var offset = 0;
   while (true) {
@@ -87,6 +107,7 @@ class TeamProfileScreen extends StatefulWidget {
 }
 
 class _TeamProfileScreenState extends State<TeamProfileScreen> {
+  int visible = 40;
   late final Future<TeamAnalytics> _analytics = _loadAnalytics();
   String _formatFilter = 'All formats';
   String _seasonFilter = 'All seasons';
@@ -167,7 +188,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
   ) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
     decoration: BoxDecoration(
-      color: const Color(0xFF0D1526),
+      color: Theme.of(context).colorScheme.surfaceContainer,
       borderRadius: BorderRadius.circular(11),
       border: Border.all(color: _teamLine),
     ),
@@ -312,6 +333,25 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
                 ),
               ]),
               const SizedBox(height: 22),
+              if (allData.leaders.isNotEmpty) ...[
+                const _TeamEyebrow('TEAM LEADERS · ALL AVAILABLE MATCHES'),
+                for (final metric in ['runs', 'wickets'])
+                  for (final row in allData.leaders[metric])
+                    if (widget.squad.where((p) => p.key == row[0]).firstOrNull
+                        case final p?)
+                      ListTile(
+                        leading: PlayerAvatar(p, radius: 17),
+                        title: Text(p.name),
+                        trailing: Text('${row[1]} $metric'),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => PlayerProfileScreen(player: p),
+                          ),
+                        ),
+                      ),
+                const SizedBox(height: 20),
+              ],
               const _TeamEyebrow('RECENT RESULTS'),
               const SizedBox(height: 10),
               if (data.recentMatches.isEmpty)
@@ -345,13 +385,18 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
                     style: TextStyle(color: _teamMuted, fontSize: 10),
                   ),
                 ),
-                ...widget.squad.map(_squadCard),
+                ...widget.squad.take(visible).map(_squadCard),
+                if (widget.squad.length > visible)
+                  TextButton(
+                    onPressed: () => setState(() => visible += 40),
+                    child: const Text("More players"),
+                  ),
               ],
               const SizedBox(height: 12),
               const Text(
                 'Source: Cricsheet · historical records in the imported dataset · ODC-By 1.0. Win rate uses matches with a decisive result; ties and no-results are excluded.',
                 style: TextStyle(
-                  color: Color(0xFF94A3B8),
+                  color: Color(0xFF71849A),
                   fontSize: 10,
                   height: 1.5,
                 ),
@@ -366,11 +411,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
   Widget _heroCard(TeamAnalytics data) => Container(
     padding: const EdgeInsets.all(19),
     decoration: BoxDecoration(
-      gradient: const LinearGradient(
-        colors: [Color(0xFF153353), Color(0xFF153353)],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      ),
+      color: Theme.of(context).colorScheme.surfaceContainer,
       borderRadius: BorderRadius.circular(20),
       border: Border.all(color: const Color(0xFF285177)),
     ),
@@ -391,7 +432,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                widget.teamName,
+                "${flag(widget.teamName)} ${widget.teamName}",
                 style: const TextStyle(
                   fontSize: 21,
                   fontWeight: FontWeight.w800,
@@ -616,6 +657,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
 }
 
 class TeamAnalytics {
+  Map leaders = const {};
   final Set<String> matchIds = {};
   final Set<String> formats = {};
   final List<TeamMatchSummary> recentMatches = [];
@@ -786,7 +828,24 @@ class TeamAnalytics {
     }
     // Opponent wickets lost are the team's bowler-credit wickets, excluding
     // dismissals that are not credited to the bowler.
-    final matchWicketsTaken = _creditedWickets(fullData, teamName);
+    var matchWicketsTaken = _creditedWickets(fullData, teamName);
+    for (final s in fullData['scores'] ?? []) {
+      if (s[0] == teamName) {
+        scoringInningsForMatch++;
+        scoringInnings++;
+        runsScored += s[1] as int;
+        ownRuns += s[1] as int;
+        ownWickets += s[2] as int;
+        wicketsLost += s[2] as int;
+      } else {
+        concedingInningsForMatch++;
+        concedingInnings++;
+        runsConceded += s[1] as int;
+        opponentRuns += s[1] as int;
+        opponentWickets += s[2] as int;
+        matchWicketsTaken += s[3] as int;
+      }
+    }
     wicketsTaken += matchWicketsTaken;
     recentMatches.add(
       TeamMatchSummary(

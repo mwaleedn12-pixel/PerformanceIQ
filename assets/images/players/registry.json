@@ -5,10 +5,17 @@
     "portrait_url": "assets/images/players/babar.png",
     "thumbnail_url": null,
     "full_body_url": null,
-    "model_url": null,
     "source": "https://commons.wikimedia.org/wiki/File:Babar_Azam.png",
     "license": "https://creativecommons.org/licenses/by/3.0/",
-    "attribution": "Pakistan Cricket on YouTube • Wikimedia Commons • CC BY 3.0",
+    "attribution": "Pakistan Cricket on YouTube \u2022 Wikimedia Commons \u2022 CC BY 3.0",
     "last_updated": "2026-12-19"
+  },
+  {
+    "player_id": "ba607b88",
+    "display_name": "Virat Kohli",
+    "portrait_url": "assets/images/players/kohli.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Virat_Kohli_January_2015_(cropped).jpg",
+    "license": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "attribution": "Virat Kohli January 2015 (cropped) · NAPARAZZI · Wikimedia Commons · CC BY-SA 2.0 · https://creativecommons.org/licenses/by-sa/2.0/"
   }
 ]

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'core/local.dart';
 import 'features/curator.dart';
 import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -27,12 +29,15 @@ bool pendingReset = false;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await SupabaseConfig.restore();
+  } catch (_) {
+    debugPrint(
+      'Cloud initialization failed. Guest browsing remains available.',
+    );
+  }
   supabaseAvailable = SupabaseConfig.isConfigured;
   if (supabaseAvailable) {
-    await Supabase.initialize(
-      url: SupabaseConfig.url,
-      publishableKey: SupabaseConfig.publishableKey,
-    );
     launchListener = db!.auth.onAuthStateChange.listen((s) {
       if (s.event == AuthChangeEvent.passwordRecovery) pendingReset = true;
     }, onError: (_) {});
@@ -87,6 +92,8 @@ class _AuthScreenState extends State<AuthScreen> {
   String _playerFormat = 'All formats';
   String _playerPeriod = 'All time';
   bool _weeklyDigest = false;
+  String coverage = 'Loading Cricsheet…';
+  List<String> events = [], leaders = [];
   bool _loadingPlayers = false;
   String? _playerLoadError;
   List<PlayerRecord>? _remotePlayers;
@@ -94,7 +101,7 @@ class _AuthScreenState extends State<AuthScreen> {
   List<MatchRecord>? _directoryMatches;
   bool _loadingMatches = false;
   String? _matchLoadError;
-  List<PlayerRecord> get _directoryPlayers => _remotePlayers ?? samplePlayers;
+  List<PlayerRecord> get _directoryPlayers => _remotePlayers ?? const [];
   String _preferredFormat = 'T20';
   final _favoritePlayers = <String>{}, _favoriteTeams = <String>{};
 
@@ -176,6 +183,10 @@ class _AuthScreenState extends State<AuthScreen> {
     resetting = pendingReset;
     pendingReset = false;
     launchListener?.cancel();
+    watchAuth();
+  }
+
+  void watchAuth() {
     sub = db?.auth.onAuthStateChange.listen((event) {
       if (!mounted) return;
       if (event.event == AuthChangeEvent.passwordRecovery) {
@@ -190,6 +201,103 @@ class _AuthScreenState extends State<AuthScreen> {
       }
     }, onError: (_) => notice('Session unavailable. Sign in again.'));
     if (db?.auth.currentSession != null) enter();
+  }
+
+  Future<void> configureCloud() async {
+    String value = '';
+    final key = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Connect Supabase'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(Uri.parse(SupabaseConfig.url).host),
+              const SizedBox(height: 14),
+              TextField(
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: const InputDecoration(
+                  labelText: 'Publishable key',
+                  hintText: 'sb_publishable_…',
+                ),
+                onChanged: (s) => value = s.trim(),
+              ),
+              const Text(
+                'Use only the public client key. It will be saved on this device.',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, value),
+            child: const Text('Connect'),
+          ),
+        ],
+      ),
+    );
+    if (key == null || !mounted) return;
+    if (!SupabaseConfig.publicKey(key)) {
+      notice('Enter the project publishable key. Secret keys are rejected.');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await SupabaseConfig.connect(key);
+      if (!mounted) return;
+      setState(() => supabaseAvailable = true);
+      watchAuth();
+      notice('Supabase connected. Sign in to sync your profile.');
+    } catch (_) {
+      if (mounted) {
+        notice(
+          'Connection failed. Check the project key and internet connection.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  bool checkingCloud = false;
+  String? syncStatus;
+  Future<void> verifySync() async {
+    final owner = account;
+    setState(() {
+      checkingCloud = true;
+      syncStatus = null;
+    });
+    try {
+      if (!owner.loaded || owner.id == null) {
+        throw StateError('Profile unavailable');
+      }
+      await owner.save();
+      await owner.checkRemote();
+      if (mounted && owner == account) {
+        setState(
+          () => syncStatus = 'Verified · saved and read back from Supabase',
+        );
+      }
+    } catch (_) {
+      if (mounted && owner == account) {
+        setState(
+          () => syncStatus =
+              'Could not verify. Check the connection and profile permissions.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => checkingCloud = false);
+      }
+    }
   }
 
   void clearSession() {
@@ -222,6 +330,7 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> enter() async {
     final user = db?.auth.currentUser;
     final current = account = Account(user?.id);
+    syncStatus = null;
     _passwordController.clear();
     _emailController.text = user?.email ?? '';
     _nameController.text = user?.userMetadata?['full_name'] ?? '';
@@ -246,9 +355,23 @@ class _AuthScreenState extends State<AuthScreen> {
         _preferredFormat = d['format'] ?? 'T20';
         _weeklyDigest = d['digest'] ?? false;
         ready = true;
+        migrateFavorites();
       });
     } catch (_) {
       notice('Profile unavailable. Check the migration and connection.');
+    }
+  }
+
+  void migrateFavorites() {
+    if (!ready || _remotePlayers == null) return;
+    for (final old in _favoritePlayers.toList()) {
+      final hits = _directoryPlayers
+          .where((p) => p.name == old || p.aliases.contains(old))
+          .toList();
+      if (hits.length == 1) {
+        _favoritePlayers.remove(old);
+        _favoritePlayers.add(hits.single.key);
+      }
     }
   }
 
@@ -278,7 +401,9 @@ class _AuthScreenState extends State<AuthScreen> {
     setState(() => _busy = true);
     final email = _emailController.text.trim(),
         password = _passwordController.text;
-    const redirect = 'performanceiq://auth';
+    final redirect = kIsWeb
+        ? Uri.base.resolve('.').toString()
+        : 'performanceiq://auth';
     try {
       if (_mode == AuthMode.recover) {
         await auth.resetPasswordForEmail(email, redirectTo: redirect);
@@ -311,6 +436,51 @@ class _AuthScreenState extends State<AuthScreen> {
       _playerLoadError = null;
     });
     try {
+      if (!SupabaseConfig.remoteArchive) {
+        final data = await league();
+        if (!mounted) return;
+        final c = data['coverage'];
+        final matches = (data['matches'] as List)
+            .cast<Map<String, dynamic>>()
+            .map(MatchRecord.fromSupabase)
+            .toList();
+        final ranks = [...data['ranks']]
+          ..sort((a, b) => b['runs'].compareTo(a['runs']));
+        setState(() {
+          _remotePlayers = (data['players'] as List)
+              .cast<Map<String, dynamic>>()
+              .map(PlayerRecord.fromSupabase)
+              .toList();
+          migrateFavorites();
+          final names = {for (final p in _remotePlayers!) p.key: p.name};
+          for (final (index, match) in matches.indexed) {
+            match.lineups.addAll(
+              (data['matches'][index]['ids'] as List).map(
+                (id) => names[id] ?? '',
+              ),
+            );
+          }
+          _directoryMatches = matches;
+          _remoteMatches = matches
+              .where((m) => m.winner != null)
+              .take(6)
+              .toList();
+          coverage =
+              "Available matches · ${c['matches']} · ${c['start']} – ${c['end']} · Cricsheet";
+          events = List<String>.from(c['events'].keys)
+            ..sort(
+              (a, b) =>
+                  (c['events'][b] as int).compareTo(c['events'][a] as int),
+            );
+          leaders = ranks
+              .take(3)
+              .map<String>((r) => r['player_id'] as String)
+              .toList();
+          _loadingPlayers = false;
+          fetched = DateTime.now();
+        });
+        return;
+      }
       final rows = <Map<String, dynamic>>[];
       var start = 0;
       while (true) {
@@ -426,16 +596,23 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   void _openPlayerProfile(PlayerRecord player) {
+    setState(
+      () => account.data['recent'] = {
+        player.key,
+        ...List<String>.from(account.data['recent'] ?? []),
+      }.take(8).toList(),
+    );
+    persist();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => PlayerProfileScreen(
           player: player,
           onCompare: () => _openPlayerComparison(player),
-          favorite: _favoritePlayers.contains(player.name),
+          favorite: _favoritePlayers.contains(player.key),
           onStar: () {
             setState(() {
-              if (!_favoritePlayers.remove(player.name)) {
-                _favoritePlayers.add(player.name);
+              if (!_favoritePlayers.remove(player.key)) {
+                _favoritePlayers.add(player.key);
               }
             });
             persist();
@@ -476,11 +653,20 @@ class _AuthScreenState extends State<AuthScreen> {
       );
       return;
     }
-    final first = selected ?? players.first;
-    final second = players.firstWhere(
-      (player) => player.name != first.name,
-      orElse: () => players[1],
-    );
+    final first =
+        selected ??
+        players.where((p) => _favoritePlayers.contains(p.key)).firstOrNull ??
+        players.first;
+    final second =
+        players
+            .where(
+              (p) => p.key != first.key && _favoritePlayers.contains(p.key),
+            )
+            .firstOrNull ??
+        players.firstWhere(
+          (player) => player.key != first.key,
+          orElse: () => players[1],
+        );
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => PlayerComparisonScreen(
@@ -633,13 +819,13 @@ class _AuthScreenState extends State<AuthScreen> {
         ),
       );
     }
-    const labels = ['Home', 'Explore', 'Compare', 'AI Analyst', 'Profile'];
+    const labels = ['Home', 'Players', 'Matches', 'Compare', 'Saved'];
     const icons = [
       Icons.home_rounded,
-      Icons.travel_explore,
+      Icons.people_outline,
+      Icons.sports_cricket,
       Icons.compare_arrows,
-      Icons.auto_awesome,
-      Icons.person,
+      Icons.bookmark_outline,
     ];
     return Scaffold(
       appBar: AppBar(
@@ -674,8 +860,14 @@ class _AuthScreenState extends State<AuthScreen> {
                   borderRadius: BorderRadius.circular(24),
                   child: NavigationBar(
                     selectedIndex: _selectedSection,
-                    onDestinationSelected: (i) =>
-                        setState(() => _selectedSection = i),
+                    onDestinationSelected: (i) {
+                      if (i == 1 || i == 2) {
+                        _playerSearchController.clear();
+                        explore(matches: i == 2);
+                      } else {
+                        setState(() => _selectedSection = i);
+                      }
+                    },
                     destinations: [
                       for (int i = 0; i < 5; i++)
                         NavigationDestination(
@@ -706,7 +898,8 @@ class _AuthScreenState extends State<AuthScreen> {
                     : switch (_selectedSection) {
                         0 => _homeDashboard(),
                         1 => _playerDirectory(),
-                        2 => Column(
+                        2 => _matchDirectory(),
+                        3 => Column(
                           children: [
                             action(
                               'Player comparison',
@@ -720,7 +913,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                             action('Rankings', Icons.leaderboard, rankings),
                             action(
-                              'PSL scouting lab',
+                              'Scouting lab',
                               Icons.analytics,
                               () => Navigator.push(
                                 context,
@@ -731,7 +924,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                           ],
                         ),
-                        3 => const Analyst(),
+
                         _ => _profilePanel(),
                       },
               ),
@@ -745,7 +938,7 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget shortcut(String title, IconData icon, VoidCallback tap, Color color) =>
       Expanded(
         child: Card(
-          color: AppColors.card,
+          color: Theme.of(context).colorScheme.surface,
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: tap,
@@ -769,7 +962,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   Text(
                     title,
                     style: const TextStyle(
-                      color: Colors.white,
+                      color: AppColors.cyan,
                       fontWeight: FontWeight.bold,
                       fontSize: 13,
                     ),
@@ -799,7 +992,7 @@ class _AuthScreenState extends State<AuthScreen> {
     bool teams = false,
     bool matches = false,
   }) {
-    setState(() => _selectedSection = 1);
+    setState(() => _selectedSection = matches ? 2 : 1);
     _selectExploreMode(teams: teams, matches: matches, history: history);
   }
 
@@ -904,8 +1097,8 @@ class _AuthScreenState extends State<AuthScreen> {
               child: FilledButton(
                 onPressed: _busy ? null : _submit,
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF00D4FF),
-                  foregroundColor: const Color(0xFF080D1A),
+                  backgroundColor: const Color(0xFF008479),
+                  foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
@@ -945,7 +1138,7 @@ class _AuthScreenState extends State<AuthScreen> {
               _mode == AuthMode.signIn
                   ? 'New to PerformanceIQ? '
                   : 'Already have an account? ',
-              style: const TextStyle(color: Color(0xFF94A3B8)),
+              style: const TextStyle(color: Color(0xFF65768c)),
             ),
             TextButton(
               onPressed: () => setState(
@@ -971,7 +1164,7 @@ class _AuthScreenState extends State<AuthScreen> {
       const SizedBox(height: 26),
       const Row(
         children: [
-          Expanded(child: Divider(color: Color(0xFF263956))),
+          Expanded(child: Divider(color: Color(0xFFcbd9e6))),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: 14),
             child: Text(
@@ -979,24 +1172,24 @@ class _AuthScreenState extends State<AuthScreen> {
               style: TextStyle(
                 fontSize: 10,
                 letterSpacing: 1.1,
-                color: Color(0xFF94A3B8),
+                color: Color(0xFF65768c),
                 fontWeight: FontWeight.w700,
               ),
             ),
           ),
-          Expanded(child: Divider(color: Color(0xFF263956))),
+          Expanded(child: Divider(color: Color(0xFFcbd9e6))),
         ],
       ),
       const SizedBox(height: 18),
       const Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.shield_outlined, size: 15, color: Color(0xFF94A3B8)),
+          Icon(Icons.shield_outlined, size: 15, color: Color(0xFF65768c)),
           SizedBox(width: 7),
           Flexible(
             child: Text(
               'Beyond the Score.',
-              style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+              style: TextStyle(fontSize: 12, color: Color(0xFF65768c)),
             ),
           ),
         ],
@@ -1008,33 +1201,51 @@ class _AuthScreenState extends State<AuthScreen> {
         ),
       ),
       if (!supabaseAvailable)
-        const Text(
-          'Guest mode available. Account access requires Supabase configuration.',
+        Center(
+          child: TextButton.icon(
+            onPressed: _busy ? null : configureCloud,
+            icon: const Icon(Icons.cloud_outlined),
+            label: const Text('Connect Supabase'),
+          ),
         ),
     ],
   );
   Widget _homeDashboard() {
-    final list = [..._directoryPlayers]
-      ..sort((a, b) => (b.matchCount ?? 0).compareTo(a.matchCount ?? 0));
-    final p =
-        list.where((p) => _favoritePlayers.contains(p.name)).firstOrNull ??
-        list.where((p) => p.playerId == '8a75e999').firstOrNull ??
-        list.firstOrNull;
+    final list = _directoryPlayers;
+    final countries =
+        list.map((p) => p.country).whereType<String>().toSet().toList()..sort();
+    final caps = <String, int>{};
+    for (final p in list) {
+      if (p.country != null) {
+        caps[p.country!] = (caps[p.country!] ?? 0) + (p.matchCount ?? 0);
+      }
+    }
+    countries.sort((a, b) => caps[b]!.compareTo(caps[a]!));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Welcome, ${_nameController.text.trim().isEmpty ? "cricket fan" : _nameController.text.split(" ").first}',
+          'Find a cricketer',
           style: Theme.of(
             context,
           ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900),
         ),
         const SizedBox(height: 16),
         SearchBar(
-          hintText: 'Players, teams, venues…',
+          hintText: 'Search players, teams or countries',
           leading: const Icon(Icons.search),
           readOnly: true,
-          onTap: () => explore(history: true),
+          onTap: () {
+            _playerSearchController.clear();
+            _playerFormat = 'All formats';
+            _playerCountry = 'All countries';
+            _playerTeam = 'All teams';
+            _playerPeriod = 'All time';
+            _playerRole = 'All roles';
+            _battingStyle = 'Any batting style';
+            _bowlingStyle = 'Any bowling style';
+            explore();
+          },
         ),
         const SizedBox(height: 18),
         if (_loadingPlayers) const LinearProgressIndicator(),
@@ -1044,81 +1255,91 @@ class _AuthScreenState extends State<AuthScreen> {
             Icons.cloud_off,
             _loadCricketData,
           ),
-        if (p != null)
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(26),
-              gradient: const LinearGradient(
-                colors: [
-                  Color(0xff102245),
-                  Color(0xff11456a),
-                  Color(0xff252352),
-                ],
-                end: Alignment.bottomRight,
+        _sectionTitle('BROWSE BY FORMAT'),
+        Wrap(
+          spacing: 6,
+          children: [
+            for (final f in [
+              'All formats',
+              ...list.expand((p) => p.formats).toSet(),
+            ])
+              ActionChip(
+                label: Text(f),
+                onPressed: () {
+                  _playerSearchController.clear();
+                  _playerFormat = f;
+                  explore();
+                },
               ),
-            ),
+          ],
+        ),
+        if (countries.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          _sectionTitle('INTERNATIONAL TEAMS'),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _remotePlayers == null
-                            ? 'SAMPLE  /  PLAYER'
-                            : 'PLAYER  /  SPOTLIGHT',
-                        style: const TextStyle(
-                          color: AppColors.lime,
-                          fontSize: 10,
-                          letterSpacing: 1.6,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        p.name,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 26,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      Text(
-                        [
-                          p.role,
-                          p.teams.firstOrNull ?? p.team,
-                          if (p.matchCount != null) '${p.matchCount} matches',
-                        ].whereType<String>().join(' • '),
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white70),
-                      ),
-                      const SizedBox(height: 16),
-                      FilledButton(
-                        onPressed: () => _openPlayerProfile(p),
-                        child: const Text('View profile'),
-                      ),
-                    ],
-                  ),
-                ),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.cyan, width: 2),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: PlayerAvatar(
-                      p,
-                      radius: MediaQuery.sizeOf(context).width < 360 ? 37 : 55,
+                for (final c in countries.take(14))
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ActionChip(
+                      label: Text('${flag(c)} $c'),
+                      onPressed: () => _openTeamProfile(c),
                     ),
                   ),
-                ),
               ],
             ),
           ),
-        const SizedBox(height: 20),
+        ],
+        if (countries.isNotEmpty)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () {
+                _playerSearchController.clear();
+                explore(teams: true);
+              },
+              child: const Text('All teams'),
+            ),
+          ),
+        if (events.isNotEmpty)
+          ExpansionTile(
+            key: const PageStorageKey('home-events'),
+            title: const Text('Leagues & tournaments'),
+
+            children: [
+              for (final e in events.take(10))
+                ListTile(
+                  title: Text(e),
+                  onTap: () {
+                    _playerSearchController.text = e;
+                    explore(matches: true);
+                  },
+                ),
+            ],
+          ),
+        if (events.length > 10)
+          TextButton(
+            onPressed: () {
+              _playerSearchController.clear();
+              explore(history: true);
+            },
+            child: Text('Browse all ${events.length} events'),
+          ),
+        for (final group in {
+          'Recently viewed': List<String>.from(account.data['recent'] ?? []),
+          'Favorites': _favoritePlayers,
+          'Top run scorers': leaders,
+        }.entries)
+          if (group.value.isNotEmpty) ...[
+            _sectionTitle(group.key),
+            for (final id in group.value.take(4))
+              if (list.where((p) => p.key == id || p.name == id).firstOrNull
+                  case final p?)
+                _playerCard(p),
+          ],
+        const SizedBox(height: 16),
         if (_weeklyDigest)
           for (final match in (_remoteMatches ?? <MatchRecord>[]).where(
             (m) =>
@@ -1161,7 +1382,7 @@ class _AuthScreenState extends State<AuthScreen> {
             shortcut(
               'Compare',
               Icons.compare_arrows,
-              () => setState(() => _selectedSection = 2),
+              () => setState(() => _selectedSection = 3),
               AppColors.lime,
             ),
           ],
@@ -1185,14 +1406,27 @@ class _AuthScreenState extends State<AuthScreen> {
         action(
           'Ask the analyst',
           Icons.auto_awesome,
-          () => setState(() => _selectedSection = 3),
+          () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => Scaffold(
+                appBar: AppBar(title: const Text('PerformanceIQ')),
+                body: const SafeArea(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.all(18),
+                    child: Analyst(),
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
         const SizedBox(height: 16),
         _sectionTitle('RECENT MATCHES'),
-        if (!supabaseAvailable)
-          const Text(
-            'Offline • 357 PSL matches · 2016–2026 · Cricsheet',
-            style: TextStyle(color: AppColors.muted, fontSize: 11),
+        if (!SupabaseConfig.remoteArchive)
+          Text(
+            coverage,
+            style: const TextStyle(color: AppColors.muted, fontSize: 11),
           ),
         if (_remoteMatches == null)
           const Text('Loading historical scorecards…')
@@ -1209,7 +1443,7 @@ class _AuthScreenState extends State<AuthScreen> {
         ),
         Text(
           _remotePlayers == null
-              ? 'Sample directory • no live scores'
+              ? 'Archive not loaded'
               : 'Cricsheet • ODC-By 1.0 • fetched ${fetched?.toLocal().toString().split(".").first}',
         ),
       ],
@@ -1231,15 +1465,15 @@ class _AuthScreenState extends State<AuthScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: const Color(0xFF131C30),
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFF263956)),
+          border: Border.all(color: const Color(0xFFcbd9e6)),
         ),
         child: Row(
           children: [
             const Icon(
               Icons.sports_cricket_rounded,
-              color: Color(0xFF00D4FF),
+              color: Color(0xFF008479),
               size: 18,
             ),
             const SizedBox(width: 11),
@@ -1260,7 +1494,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: Color(0xFF94A3B8),
+                      color: Color(0xFF65768c),
                       fontSize: 10,
                     ),
                   ),
@@ -1271,14 +1505,14 @@ class _AuthScreenState extends State<AuthScreen> {
               Flexible(
                 child: Text(
                   '${match.winner} won',
-                  style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 9),
+                  style: const TextStyle(color: Color(0xFF65768c), fontSize: 9),
                 ),
               ),
             const SizedBox(width: 4),
             const Icon(
               Icons.chevron_right_rounded,
               size: 16,
-              color: Color(0xFF94A3B8),
+              color: Color(0xFF65768c),
             ),
           ],
         ),
@@ -1288,20 +1522,10 @@ class _AuthScreenState extends State<AuthScreen> {
 
   List<PlayerRecord> get _filteredPlayers {
     final query = _playerSearchController.text.trim().toLowerCase();
-    return _directoryPlayers.where((player) {
+    final normalized = PlayerRecord.normalize(query);
+    final result = _directoryPlayers.where((player) {
       final searchMatch =
-          query.isEmpty ||
-          [
-            player.name,
-            aliases[player.playerId],
-            player.country,
-            player.role,
-            player.team,
-            player.battingStyle,
-            player.bowlingStyle,
-          ].whereType<String>().any(
-            (field) => field.toLowerCase().contains(query),
-          );
+          query.isEmpty || player.searchKey.contains(normalized);
       return searchMatch &&
           (_playerCountry == 'All countries' ||
               player.country == _playerCountry) &&
@@ -1316,6 +1540,18 @@ class _AuthScreenState extends State<AuthScreen> {
               player.formats.contains(_playerFormat)) &&
           _matchesPlayerPeriod(player);
     }).toList();
+    if (query.isNotEmpty) {
+      int score(PlayerRecord p) =>
+          (p.matchCount ?? 0) +
+          ([
+                p.name,
+                ...p.aliases,
+              ].any((v) => PlayerRecord.normalize(v) == normalized)
+              ? 100000
+              : 0);
+      result.sort((a, b) => score(b).compareTo(score(a)));
+    }
+    return result;
   }
 
   bool _matchesPlayerPeriod(PlayerRecord player) {
@@ -1400,7 +1636,7 @@ class _AuthScreenState extends State<AuthScreen> {
               onPressed: _openPlayerComparison,
               icon: const Icon(
                 Icons.compare_arrows_rounded,
-                color: Color(0xFF00D4FF),
+                color: Color(0xFF008479),
               ),
             ),
             if (_remotePlayers == null)
@@ -1412,7 +1648,7 @@ class _AuthScreenState extends State<AuthScreen> {
         const SizedBox(height: 6),
         const Text(
           'Find a player by name, team, role, or playing style.',
-          style: TextStyle(color: Color(0xFF94A3B8), height: 1.45),
+          style: TextStyle(color: Color(0xFF65768c), height: 1.45),
         ),
         const SizedBox(height: 19),
         TextField(
@@ -1449,7 +1685,7 @@ class _AuthScreenState extends State<AuthScreen> {
             const SizedBox(width: 10),
             Text(
               '${players.length} players',
-              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+              style: const TextStyle(color: Color(0xFF65768c), fontSize: 12),
             ),
             const Spacer(),
             if (_activePlayerFilterCount > 0)
@@ -1471,7 +1707,7 @@ class _AuthScreenState extends State<AuthScreen> {
         if (_loadingPlayers)
           const LinearProgressIndicator(
             minHeight: 2,
-            color: Color(0xFF00D4FF),
+            color: Color(0xFF008479),
             backgroundColor: Color(0xFF0D1526),
           ),
         if (_playerLoadError != null)
@@ -1507,7 +1743,7 @@ class _AuthScreenState extends State<AuthScreen> {
           margin: const EdgeInsets.only(top: 8),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           decoration: BoxDecoration(
-            color: const Color(0xFF0D1526),
+            color: Theme.of(context).colorScheme.surfaceContainer,
             borderRadius: BorderRadius.circular(10),
           ),
           child: Row(
@@ -1515,17 +1751,17 @@ class _AuthScreenState extends State<AuthScreen> {
               const Icon(
                 Icons.info_outline_rounded,
                 size: 15,
-                color: Color(0xFF94A3B8),
+                color: Color(0xFF65768c),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   _remotePlayers == null
-                      ? 'Illustrative sample directory · not live or verified'
+                      ? 'Waiting for archive'
                       : 'Source: Cricsheet · ${_remotePlayers!.length} players · ODC-By 1.0',
                   style: const TextStyle(
                     fontSize: 10,
-                    color: Color(0xFF94A3B8),
+                    color: Color(0xFF65768c),
                   ),
                 ),
               ),
@@ -1538,16 +1774,16 @@ class _AuthScreenState extends State<AuthScreen> {
             width: double.infinity,
             padding: const EdgeInsets.all(28),
             decoration: BoxDecoration(
-              color: const Color(0xFF131C30),
+              color: Theme.of(context).colorScheme.surface,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFF263956)),
+              border: Border.all(color: const Color(0xFFcbd9e6)),
             ),
             child: const Column(
               children: [
                 Icon(
                   Icons.search_off_rounded,
                   size: 30,
-                  color: Color(0xFF94A3B8),
+                  color: Color(0xFF65768c),
                 ),
                 SizedBox(height: 10),
                 Text(
@@ -1557,7 +1793,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 SizedBox(height: 5),
                 Text(
                   'Try another name or clear a filter.',
-                  style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                  style: TextStyle(color: Color(0xFF65768c), fontSize: 12),
                 ),
               ],
             ),
@@ -1574,11 +1810,11 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Widget _playerCard(PlayerRecord player) {
-    final isFavorite = _favoritePlayers.contains(player.name);
+    final isFavorite = _favoritePlayers.contains(player.key);
     final details = [
       player.role,
       player.country,
-      player.team.isEmpty ? null : player.team,
+      ...player.teams.where((team) => team != player.country).take(2),
     ].whereType<String>().toList();
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -1588,9 +1824,9 @@ class _AuthScreenState extends State<AuthScreen> {
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: const Color(0xFF131C30),
+            color: Theme.of(context).colorScheme.surface,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFF263956)),
+            border: Border.all(color: const Color(0xFFcbd9e6)),
           ),
           child: Row(
             children: [
@@ -1614,7 +1850,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           : details.join('  ·  '),
                       style: const TextStyle(
                         fontSize: 10,
-                        color: Color(0xFF94A3B8),
+                        color: Color(0xFF65768c),
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -1638,15 +1874,15 @@ class _AuthScreenState extends State<AuthScreen> {
                 tooltip: isFavorite ? 'Remove favorite' : 'Add favorite',
                 onPressed: () => setState(() {
                   isFavorite
-                      ? _favoritePlayers.remove(player.name)
-                      : _favoritePlayers.add(player.name);
+                      ? _favoritePlayers.remove(player.key)
+                      : _favoritePlayers.add(player.key);
                   persist();
                 }),
                 icon: Icon(
                   isFavorite ? Icons.star_rounded : Icons.star_outline_rounded,
                   color: isFavorite
-                      ? const Color(0xFF00D4FF)
-                      : const Color(0xFF94A3B8),
+                      ? const Color(0xFF008479)
+                      : const Color(0xFF65768c),
                 ),
               ),
             ],
@@ -1656,83 +1892,35 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
-  Widget _exploreModeSwitch() => Row(
-    children: [
-      Expanded(
-        child: ChoiceChip(
-          label: const Center(child: Text('Players')),
-          selected: !_showTeams && !_showMatches && !_showHistory,
-          onSelected: (_) => _selectExploreMode(teams: false, matches: false),
-          showCheckmark: false,
-          selectedColor: const Color(0xFF103550),
-          backgroundColor: const Color(0xFF131C30),
-          labelStyle: TextStyle(
-            color: !_showTeams && !_showMatches && !_showHistory
-                ? const Color(0xFF00D4FF)
-                : const Color(0xFF94A3B8),
-            fontWeight: FontWeight.w700,
+  Widget _exploreModeSwitch() => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    child: Row(
+      children: [
+        for (final v in ['Players', 'Teams', 'Matches', 'History'])
+          Padding(
+            padding: const EdgeInsets.only(right: 5),
+            child: ChoiceChip(
+              showCheckmark: false,
+              label: Text(v),
+              selected:
+                  v ==
+                  (_showTeams
+                      ? 'Teams'
+                      : _showMatches
+                      ? 'Matches'
+                      : _showHistory
+                      ? 'History'
+                      : 'Players'),
+              onSelected: (_) => explore(
+                teams: v == 'Teams',
+                matches: v == 'Matches',
+                history: v == 'History',
+              ),
+            ),
           ),
-          side: const BorderSide(color: Color(0xFF263956)),
-        ),
-      ),
-      const SizedBox(width: 9),
-      Expanded(
-        child: ChoiceChip(
-          label: const Center(child: Text('Teams')),
-          selected: _showTeams,
-          onSelected: (_) => _selectExploreMode(teams: true, matches: false),
-          showCheckmark: false,
-          selectedColor: const Color(0xFF103550),
-          backgroundColor: const Color(0xFF131C30),
-          labelStyle: TextStyle(
-            color: _showTeams
-                ? const Color(0xFF00D4FF)
-                : const Color(0xFF94A3B8),
-            fontWeight: FontWeight.w700,
-          ),
-          side: const BorderSide(color: Color(0xFF263956)),
-        ),
-      ),
-      const SizedBox(width: 9),
-      Expanded(
-        child: ChoiceChip(
-          label: const Center(child: Text('Matches')),
-          selected: _showMatches,
-          onSelected: (_) => _selectExploreMode(teams: false, matches: true),
-          showCheckmark: false,
-          selectedColor: const Color(0xFF103550),
-          backgroundColor: const Color(0xFF131C30),
-          labelStyle: TextStyle(
-            color: _showMatches
-                ? const Color(0xFF00D4FF)
-                : const Color(0xFF94A3B8),
-            fontWeight: FontWeight.w700,
-          ),
-          side: const BorderSide(color: Color(0xFF263956)),
-        ),
-      ),
-      const SizedBox(width: 9),
-      Expanded(
-        child: ChoiceChip(
-          label: const Center(child: Text('History')),
-          selected: _showHistory,
-          onSelected: (_) =>
-              _selectExploreMode(teams: false, matches: false, history: true),
-          showCheckmark: false,
-          selectedColor: const Color(0xFF103550),
-          backgroundColor: const Color(0xFF131C30),
-          labelStyle: TextStyle(
-            color: _showHistory
-                ? const Color(0xFF00D4FF)
-                : const Color(0xFF94A3B8),
-            fontWeight: FontWeight.w700,
-          ),
-          side: const BorderSide(color: Color(0xFF263956)),
-        ),
-      ),
-    ],
+      ],
+    ),
   );
-
   Widget _historicalStats() {
     final sourceMatches =
         _directoryMatches ?? _remoteMatches ?? const <MatchRecord>[];
@@ -1764,20 +1952,7 @@ class _AuthScreenState extends State<AuthScreen> {
         : 'All tournaments';
     final query = _playerSearchController.text.trim().toLowerCase();
     final players = _directoryPlayers
-        .where(
-          (player) =>
-              query.isEmpty ||
-              [
-                player.name,
-                aliases[player.playerId],
-                player.country,
-                player.role,
-                player.team,
-                ...player.teams,
-              ].whereType<String>().any(
-                (value) => value.toLowerCase().contains(query),
-              ),
-        )
+        .where((player) => player.matches(query))
         .toList();
     final teams = _availableTeams
         .where((team) => query.isEmpty || team.toLowerCase().contains(query))
@@ -1822,7 +1997,7 @@ class _AuthScreenState extends State<AuthScreen> {
         const SizedBox(height: 6),
         const Text(
           'Search the imported archive by player, team, match, season or tournament.',
-          style: TextStyle(color: Color(0xFF94A3B8), height: 1.45),
+          style: TextStyle(color: Color(0xFF65768c), height: 1.45),
         ),
         const SizedBox(height: 16),
         TextField(
@@ -1887,7 +2062,7 @@ class _AuthScreenState extends State<AuthScreen> {
         ),
         if (_loadingPlayers || _loadingMatches) ...[
           const SizedBox(height: 12),
-          const LinearProgressIndicator(minHeight: 2, color: Color(0xFF00D4FF)),
+          const LinearProgressIndicator(minHeight: 2, color: Color(0xFF008479)),
         ],
         if (_playerLoadError != null || _matchLoadError != null) ...[
           const SizedBox(height: 10),
@@ -1931,7 +2106,7 @@ class _AuthScreenState extends State<AuthScreen> {
         if (matches.isEmpty)
           _historyEmpty(
             _directoryMatches == null
-                ? 'Connect Supabase to browse the full match archive.'
+                ? 'Match archive unavailable.'
                 : 'No matches match these filters.',
           )
         else
@@ -1950,7 +2125,7 @@ class _AuthScreenState extends State<AuthScreen> {
               child: Text(
                 'Showing 40 of ${matches.length} matches. Refine your search to narrow the archive.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                style: const TextStyle(color: Color(0xFF65768c), fontSize: 11),
               ),
             ),
           ),
@@ -1958,9 +2133,9 @@ class _AuthScreenState extends State<AuthScreen> {
           padding: const EdgeInsets.only(top: 8),
           child: Text(
             _directoryMatches == null
-                ? 'Player and team examples may be sample data. Connect Supabase to browse the complete archive.'
-                : 'Match source: Cricsheet · ODC-By 1.0. Player directory: ${_remotePlayers == null ? 'sample fallback' : 'Cricsheet'}. Coverage depends on imported records.',
-            style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
+                ? 'Offline Cricsheet archive · partial historical coverage.'
+                : 'Match source: Cricsheet · ODC-By 1.0. Player directory: ${_remotePlayers == null ? 'unavailable' : 'Cricsheet'}. Coverage depends on imported records.',
+            style: const TextStyle(fontSize: 10, color: Color(0xFF65768c)),
           ),
         ),
       ],
@@ -1975,14 +2150,14 @@ class _AuthScreenState extends State<AuthScreen> {
   ) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 11),
     decoration: BoxDecoration(
-      color: const Color(0xFF131C30),
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: const Color(0xFF263956)),
+      border: Border.all(color: const Color(0xFFcbd9e6)),
     ),
     child: DropdownButton<String>(
       value: value,
       underline: const SizedBox.shrink(),
-      dropdownColor: const Color(0xFF0D1526),
+      dropdownColor: Theme.of(context).colorScheme.surfaceContainer,
       style: const TextStyle(color: Color(0xFFDAE6FF), fontSize: 11),
       items: options
           .map(
@@ -2004,16 +2179,16 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget _historyStat(String value, String label) => Container(
     padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
     decoration: BoxDecoration(
-      color: const Color(0xFF131C30),
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: const Color(0xFF263956)),
+      border: Border.all(color: const Color(0xFFcbd9e6)),
     ),
     child: Column(
       children: [
         Text(
           value,
           style: const TextStyle(
-            color: Color(0xFF00D4FF),
+            color: Color(0xFF008479),
             fontWeight: FontWeight.w800,
             fontSize: 16,
           ),
@@ -2022,7 +2197,7 @@ class _AuthScreenState extends State<AuthScreen> {
         Text(
           label,
           style: const TextStyle(
-            color: Color(0xFF94A3B8),
+            color: Color(0xFF65768c),
             fontSize: 8,
             fontWeight: FontWeight.w700,
             letterSpacing: .7,
@@ -2043,13 +2218,13 @@ class _AuthScreenState extends State<AuthScreen> {
         const SizedBox(width: 7),
         Text(
           '$count',
-          style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+          style: const TextStyle(fontSize: 11, color: Color(0xFF65768c)),
         ),
         const Spacer(),
         if (count > 12)
           const Text(
             'Top 12',
-            style: TextStyle(fontSize: 9, color: Color(0xFF94A3B8)),
+            style: TextStyle(fontSize: 9, color: Color(0xFF65768c)),
           ),
       ],
     ),
@@ -2059,7 +2234,7 @@ class _AuthScreenState extends State<AuthScreen> {
     padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
     child: Text(
       label,
-      style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+      style: const TextStyle(fontSize: 11, color: Color(0xFF65768c)),
     ),
   );
 
@@ -2071,16 +2246,16 @@ class _AuthScreenState extends State<AuthScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
         decoration: BoxDecoration(
-          color: const Color(0xFF131C30),
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(13),
-          border: Border.all(color: const Color(0xFF263956)),
+          border: Border.all(color: const Color(0xFFcbd9e6)),
         ),
         child: Row(
           children: [
             const Icon(
               Icons.shield_outlined,
               size: 17,
-              color: Color(0xFF00D4FF),
+              color: Color(0xFF008479),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -2095,7 +2270,7 @@ class _AuthScreenState extends State<AuthScreen> {
             const Icon(
               Icons.chevron_right_rounded,
               size: 16,
-              color: Color(0xFF94A3B8),
+              color: Color(0xFF65768c),
             ),
           ],
         ),
@@ -2131,7 +2306,7 @@ class _AuthScreenState extends State<AuthScreen> {
               onPressed: _openTeamComparison,
               icon: const Icon(
                 Icons.compare_arrows_rounded,
-                color: Color(0xFF00D4FF),
+                color: Color(0xFF008479),
               ),
             ),
             if (_remotePlayers != null) const _SourceBadge(),
@@ -2140,7 +2315,7 @@ class _AuthScreenState extends State<AuthScreen> {
         const SizedBox(height: 6),
         const Text(
           'Browse teams represented in the imported match data.',
-          style: TextStyle(color: Color(0xFF94A3B8), height: 1.45),
+          style: TextStyle(color: Color(0xFF65768c), height: 1.45),
         ),
         const SizedBox(height: 18),
         TextField(
@@ -2165,7 +2340,7 @@ class _AuthScreenState extends State<AuthScreen> {
         const SizedBox(height: 12),
         Text(
           '${teams.length} teams',
-          style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+          style: const TextStyle(color: Color(0xFF65768c), fontSize: 12),
         ),
         const SizedBox(height: 10),
         if (teams.isEmpty)
@@ -2174,7 +2349,7 @@ class _AuthScreenState extends State<AuthScreen> {
             child: Center(
               child: Text(
                 'No teams match that search.',
-                style: TextStyle(color: Color(0xFF94A3B8)),
+                style: TextStyle(color: Color(0xFF65768c)),
               ),
             ),
           )
@@ -2200,9 +2375,9 @@ class _AuthScreenState extends State<AuthScreen> {
                 child: Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF131C30),
+                    color: Theme.of(context).colorScheme.surface,
                     borderRadius: BorderRadius.circular(15),
-                    border: Border.all(color: const Color(0xFF263956)),
+                    border: Border.all(color: const Color(0xFFcbd9e6)),
                   ),
                   child: Row(
                     children: [
@@ -2210,12 +2385,12 @@ class _AuthScreenState extends State<AuthScreen> {
                         width: 42,
                         height: 42,
                         decoration: BoxDecoration(
-                          color: const Color(0xFF103550),
+                          color: const Color(0xFFd7f5ef),
                           borderRadius: BorderRadius.circular(13),
                         ),
                         child: const Icon(
                           Icons.shield_outlined,
-                          color: Color(0xFF00D4FF),
+                          color: Color(0xFF008479),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -2235,7 +2410,7 @@ class _AuthScreenState extends State<AuthScreen> {
                               '${squad.length} historical players${formats.isEmpty ? '' : '  ·  ${formats.join(' / ')}'}',
                               style: const TextStyle(
                                 fontSize: 10,
-                                color: Color(0xFF94A3B8),
+                                color: Color(0xFF65768c),
                               ),
                             ),
                           ],
@@ -2243,7 +2418,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                       const Icon(
                         Icons.chevron_right_rounded,
-                        color: Color(0xFF94A3B8),
+                        color: Color(0xFF65768c),
                       ),
                     ],
                   ),
@@ -2294,7 +2469,7 @@ class _AuthScreenState extends State<AuthScreen> {
         const SizedBox(height: 6),
         const Text(
           'Open a match to view its result, venue and innings scorecards.',
-          style: TextStyle(color: Color(0xFF94A3B8), height: 1.45),
+          style: TextStyle(color: Color(0xFF65768c), height: 1.45),
         ),
         const SizedBox(height: 18),
         TextField(
@@ -2318,7 +2493,7 @@ class _AuthScreenState extends State<AuthScreen> {
         ),
         const SizedBox(height: 12),
         if (_loadingMatches)
-          const LinearProgressIndicator(minHeight: 2, color: Color(0xFF00D4FF)),
+          const LinearProgressIndicator(minHeight: 2, color: Color(0xFF008479)),
         if (_matchLoadError != null)
           Material(
             color: const Color(0xFF2A2016),
@@ -2342,14 +2517,14 @@ class _AuthScreenState extends State<AuthScreen> {
           const Padding(
             padding: EdgeInsets.all(18),
             child: Text(
-              'Connect Supabase to browse imported matches.',
-              style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+              'The match index is unavailable. Pull down to retry.',
+              style: TextStyle(color: Color(0xFF65768c), fontSize: 11),
             ),
           )
         else ...[
           Text(
             '${matches.length} matches',
-            style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+            style: const TextStyle(color: Color(0xFF65768c), fontSize: 12),
           ),
           const SizedBox(height: 10),
           if (matches.isEmpty)
@@ -2358,16 +2533,23 @@ class _AuthScreenState extends State<AuthScreen> {
               child: Center(
                 child: Text(
                   'No matches found.',
-                  style: TextStyle(color: Color(0xFF94A3B8)),
+                  style: TextStyle(color: Color(0xFF65768c)),
                 ),
               ),
             )
           else
-            ...matches.map(
-              (match) => Padding(
-                padding: const EdgeInsets.only(bottom: 9),
-                child: _matchDataRow(match),
-              ),
+            ...matches
+                .take(limit)
+                .map(
+                  (match) => Padding(
+                    padding: const EdgeInsets.only(bottom: 9),
+                    child: _matchDataRow(match),
+                  ),
+                ),
+          if (matches.length > limit)
+            TextButton(
+              onPressed: () => setState(() => limit += 30),
+              child: const Text("More matches"),
             ),
         ],
       ],
@@ -2377,12 +2559,12 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget _playerTag(String label) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
     decoration: BoxDecoration(
-      color: const Color(0xFF0D1526),
+      color: Theme.of(context).colorScheme.surfaceContainer,
       borderRadius: BorderRadius.circular(6),
     ),
     child: Text(
       label,
-      style: const TextStyle(fontSize: 9, color: Color(0xFF94A3B8)),
+      style: const TextStyle(fontSize: 9, color: Color(0xFF65768c)),
     ),
   );
 
@@ -2397,7 +2579,7 @@ class _AuthScreenState extends State<AuthScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF0D1526),
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -2433,7 +2615,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   const SizedBox(height: 5),
                   const Text(
                     'Narrow the directory by player and data context.',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                    style: TextStyle(fontSize: 12, color: Color(0xFF65768c)),
                   ),
                   const SizedBox(height: 17),
                   if (_playerValues((p) => p.country).isNotEmpty)
@@ -2570,25 +2752,25 @@ class _AuthScreenState extends State<AuthScreen> {
         const SizedBox(height: 8),
         const Text(
           'Your cricket world, all in one place.',
-          style: TextStyle(color: Color(0xFF94A3B8)),
+          style: TextStyle(color: Color(0xFF65768c)),
         ),
         const SizedBox(height: 24),
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: const Color(0xFF131C30),
+            color: Theme.of(context).colorScheme.surface,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFF263956)),
+            border: Border.all(color: const Color(0xFFcbd9e6)),
           ),
           child: Row(
             children: [
               CircleAvatar(
                 radius: 26,
-                backgroundColor: const Color(0xFF103550),
+                backgroundColor: const Color(0xFFd7f5ef),
                 child: Text(
                   displayName.substring(0, 1).toUpperCase(),
                   style: const TextStyle(
-                    color: Color(0xFF00D4FF),
+                    color: Color(0xFF008479),
                     fontWeight: FontWeight.w800,
                     fontSize: 20,
                   ),
@@ -2610,7 +2792,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     Text(
                       email,
                       style: const TextStyle(
-                        color: Color(0xFF94A3B8),
+                        color: Color(0xFF65768c),
                         fontSize: 12,
                       ),
                     ),
@@ -2620,7 +2802,7 @@ class _AuthScreenState extends State<AuthScreen> {
               IconButton(
                 onPressed: _editProfile,
                 tooltip: 'Edit profile',
-                icon: const Icon(Icons.edit_outlined, color: Color(0xFF00D4FF)),
+                icon: const Icon(Icons.edit_outlined, color: Color(0xFF008479)),
               ),
             ],
           ),
@@ -2644,7 +2826,7 @@ class _AuthScreenState extends State<AuthScreen> {
               contentPadding: EdgeInsets.zero,
               leading: const Icon(
                 Icons.sports_cricket_outlined,
-                color: Color(0xFF00D4FF),
+                color: Color(0xFF008479),
               ),
               title: const Text('Preferred format'),
               subtitle: const Text('Your preferred format'),
@@ -2665,19 +2847,19 @@ class _AuthScreenState extends State<AuthScreen> {
                 },
               ),
             ),
-            const Divider(height: 18, color: Color(0xFF263956)),
+            const Divider(height: 18, color: Color(0xFFcbd9e6)),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               secondary: const Icon(
                 Icons.mark_email_unread_outlined,
-                color: Color(0xFF00D4FF),
+                color: Color(0xFF008479),
               ),
               title: const Text('Archive notifications'),
               subtitle: const Text(
                 'Show unseen historical results for teams you follow on Home.',
               ),
               value: _weeklyDigest,
-              activeThumbColor: const Color(0xFF00D4FF),
+              activeThumbColor: const Color(0xFF008479),
               onChanged: (value) {
                 setState(() => _weeklyDigest = value);
                 persist();
@@ -2686,20 +2868,37 @@ class _AuthScreenState extends State<AuthScreen> {
           ],
         ),
         const SizedBox(height: 22),
+        if (account.id != null)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.cloud_sync),
+              title: const Text('Save & verify cloud profile'),
+              subtitle: Text(
+                syncStatus ??
+                    (ready
+                        ? 'Sync favorites, settings and reports'
+                        : 'Profile not loaded. Sign in again to retry.'),
+              ),
+              onTap: ready && !checkingCloud ? verifySync : null,
+              trailing: checkingCloud
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(),
+                    )
+                  : null,
+            ),
+          ),
         _sectionTitle('FOLLOWING'),
         const SizedBox(height: 8),
         _profileCard(
           children: [
-            _favoriteGroup(
-              'PLAYERS',
-              Icons.person_outline_rounded,
-              _favoritePlayers,
-              {
-                ..._favoritePlayers,
-                ..._directoryPlayers.take(3).map((p) => p.name),
-              }.toList(),
-            ),
-            const Divider(height: 22, color: Color(0xFF263956)),
+            if (!SupabaseConfig.remoteArchive) Text(coverage),
+            for (final p in _directoryPlayers.where(
+              (p) =>
+                  _favoritePlayers.contains(p.key) ||
+                  _favoritePlayers.contains(p.name),
+            ))
+              _playerCard(p),
             _favoriteGroup(
               'TEAMS',
               Icons.shield_outlined,
@@ -2750,7 +2949,7 @@ class _AuthScreenState extends State<AuthScreen> {
       fontSize: 10,
       fontWeight: FontWeight.w800,
       letterSpacing: 1.3,
-      color: Color(0xFF94A3B8),
+      color: Color(0xFF65768c),
     ),
   );
 
@@ -2759,7 +2958,7 @@ class _AuthScreenState extends State<AuthScreen> {
     decoration: BoxDecoration(
       color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: const Color(0xFF263956)),
+      border: Border.all(color: const Color(0xFFcbd9e6)),
     ),
     child: Material(
       color: Colors.transparent,
@@ -2777,7 +2976,7 @@ class _AuthScreenState extends State<AuthScreen> {
     children: [
       Row(
         children: [
-          Icon(icon, size: 18, color: const Color(0xFF00D4FF)),
+          Icon(icon, size: 18, color: const Color(0xFF008479)),
           const SizedBox(width: 9),
           Text(
             title,
@@ -2785,13 +2984,13 @@ class _AuthScreenState extends State<AuthScreen> {
               fontSize: 10,
               fontWeight: FontWeight.w800,
               letterSpacing: 1.1,
-              color: Color(0xFF94A3B8),
+              color: Color(0xFF65768c),
             ),
           ),
           const Spacer(),
           Text(
             '${favorites.length} followed',
-            style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+            style: const TextStyle(fontSize: 11, color: Color(0xFF65768c)),
           ),
         ],
       ),
@@ -2805,18 +3004,18 @@ class _AuthScreenState extends State<AuthScreen> {
                 label: Text(name),
                 selected: favorites.contains(name),
                 showCheckmark: false,
-                selectedColor: const Color(0xFF103550),
-                backgroundColor: const Color(0xFF0D1526),
+                selectedColor: const Color(0xFFd7f5ef),
+                backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
                 side: BorderSide(
                   color: favorites.contains(name)
                       ? const Color(0xFF285177)
-                      : const Color(0xFF263956),
+                      : const Color(0xFFcbd9e6),
                 ),
                 labelStyle: TextStyle(
                   fontSize: 11,
                   color: favorites.contains(name)
-                      ? const Color(0xFF00D4FF)
-                      : const Color(0xFF94A3B8),
+                      ? const Color(0xFF008479)
+                      : const Color(0xFF65768c),
                 ),
                 onSelected: (selected) => setState(() {
                   selected ? favorites.add(name) : favorites.remove(name);
@@ -2838,7 +3037,7 @@ class _LogoMark extends StatelessWidget {
     width: 34,
     height: 34,
     decoration: BoxDecoration(
-      color: const Color(0xFF00D4FF),
+      color: const Color(0xFF008479),
       borderRadius: BorderRadius.circular(11),
     ),
     child: const Icon(
@@ -2856,19 +3055,19 @@ class _LiveTag extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
     decoration: BoxDecoration(
-      color: const Color(0xFF103550),
+      color: const Color(0xFFd7f5ef),
       borderRadius: BorderRadius.circular(30),
-      border: Border.all(color: const Color(0xFF263956)),
+      border: Border.all(color: const Color(0xFFcbd9e6)),
     ),
     child: const Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.sports_cricket_rounded, size: 14, color: Color(0xFF00D4FF)),
+        Icon(Icons.sports_cricket_rounded, size: 14, color: Color(0xFF008479)),
         SizedBox(width: 7),
         Text(
           'THE CRICKET INTELLIGENCE HUB',
           style: TextStyle(
-            color: Color(0xFF00D4FF),
+            color: Color(0xFF008479),
             fontSize: 9,
             fontWeight: FontWeight.w800,
             letterSpacing: 1.05,
@@ -2890,7 +3089,7 @@ class _FieldLabel extends StatelessWidget {
       fontSize: 10,
       fontWeight: FontWeight.w800,
       letterSpacing: 1.25,
-      color: Color(0xFF94A3B8),
+      color: Color(0xFF65768c),
     ),
   );
 }
@@ -2902,14 +3101,14 @@ class _SampleBadge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
     decoration: BoxDecoration(
-      color: const Color(0xFF0D1526),
+      color: Theme.of(context).colorScheme.surfaceContainer,
       borderRadius: BorderRadius.circular(20),
       border: Border.all(color: const Color(0xFF285177)),
     ),
     child: const Text(
-      'SAMPLE DATA',
+      'WAITING',
       style: TextStyle(
-        color: Color(0xFF94A3B8),
+        color: Color(0xFF65768c),
         fontSize: 8,
         fontWeight: FontWeight.w800,
         letterSpacing: .8,
@@ -2925,14 +3124,14 @@ class _SourceBadge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
     decoration: BoxDecoration(
-      color: const Color(0xFF103550),
+      color: const Color(0xFFd7f5ef),
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: const Color(0xFF263956)),
+      border: Border.all(color: const Color(0xFFcbd9e6)),
     ),
     child: const Text(
       'CRICSHEET',
       style: TextStyle(
-        color: Color(0xFF00D4FF),
+        color: Color(0xFF008479),
         fontSize: 8,
         fontWeight: FontWeight.w800,
         letterSpacing: .8,
@@ -2940,105 +3139,3 @@ class _SourceBadge extends StatelessWidget {
     ),
   );
 }
-
-const aliases = {
-  'ba607b88': 'Virat Kohli',
-  '740742ef': 'Rohit Sharma',
-  '462411b3': 'Jasprit Bumrah',
-  '45a7e761': 'Shaheen Afridi',
-  '8a75e999': 'Babar Azam',
-  '2f26ac1a': 'Mohammad Rizwan',
-};
-const samplePlayers = <PlayerRecord>[
-  PlayerRecord(
-    playerId: '8a75e999',
-    name: 'Babar Azam',
-    team: 'Pakistan',
-    country: 'Pakistan',
-    role: null,
-    battingStyle: null,
-    bowlingStyle: null,
-    period: 'Unknown',
-    formats: [],
-  ),
-  PlayerRecord(
-    name: 'Riya Sen',
-    country: 'India',
-    role: 'Batter',
-    battingStyle: 'Right-hand bat',
-    bowlingStyle: 'Right-arm medium',
-    team: 'Capital Strikers',
-    formats: ['T20', 'ODI'],
-    period: '2020–2025',
-  ),
-  PlayerRecord(
-    name: 'Omar Shah',
-    country: 'Pakistan',
-    role: 'All-rounder',
-    battingStyle: 'Left-hand bat',
-    bowlingStyle: 'Leg spin',
-    team: 'River XI',
-    formats: ['T20', 'ODI'],
-    period: '2020–2025',
-  ),
-  PlayerRecord(
-    name: 'Mina Perera',
-    country: 'Sri Lanka',
-    role: 'Wicketkeeper',
-    battingStyle: 'Right-hand bat',
-    bowlingStyle: '—',
-    team: 'Coastal Stars',
-    formats: ['T20', 'ODI'],
-    period: '2016–2019',
-  ),
-  PlayerRecord(
-    name: 'Arjun Rao',
-    country: 'India',
-    role: 'Bowler',
-    battingStyle: 'Right-hand bat',
-    bowlingStyle: 'Left-arm pace',
-    team: 'Valley United',
-    formats: ['ODI', 'Test'],
-    period: '2020–2025',
-  ),
-  PlayerRecord(
-    name: 'Sana Iqbal',
-    country: 'Pakistan',
-    role: 'Batter',
-    battingStyle: 'Right-hand bat',
-    bowlingStyle: 'Off spin',
-    team: 'Harbour Club',
-    formats: ['T20'],
-    period: '2016–2019',
-  ),
-  PlayerRecord(
-    name: 'Kavindu Silva',
-    country: 'Sri Lanka',
-    role: 'All-rounder',
-    battingStyle: 'Left-hand bat',
-    bowlingStyle: 'Left-arm spin',
-    team: 'Coastal Stars',
-    formats: ['T20', 'ODI', 'Test'],
-    period: '2020–2025',
-  ),
-  PlayerRecord(
-    name: 'Noah Clarke',
-    country: 'Australia',
-    role: 'Bowler',
-    battingStyle: 'Right-hand bat',
-    bowlingStyle: 'Right-arm pace',
-    team: 'Southern Comets',
-    formats: ['T20', 'Test'],
-    period: '2020–2025',
-  ),
-  PlayerRecord(
-    name: 'Aisha Malik',
-    country: 'Australia',
-    role: 'Wicketkeeper',
-    battingStyle: 'Left-hand bat',
-    bowlingStyle: '—',
-    team: 'Southern Comets',
-    formats: ['T20', 'ODI'],
-    period: '2016–2019',
-  ),
-];

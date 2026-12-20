@@ -1,0 +1,53 @@
+{
+  "sha256": "2432c42c3eae8b8fd4fc896276eba94cfda4066487ef0db268841a609bccee0d",
+  "bytes": 215665780,
+  "players": 14137,
+  "matches": 23646,
+  "events": 1134,
+  "international": 11008,
+  "IPL": 1243,
+  "PSL": 357,
+  "formats": {
+    "T20I": 5951,
+    "T20": 8801,
+    "ODI": 3282,
+    "MDM": 2263,
+    "Test": 932,
+    "ODM": 2097,
+    "IT20": 320
+  },
+  "women": 4813,
+  "start": "2001-12-19",
+  "end": "2026-12-19",
+  "profiles": {
+    "Virat Kohli": {
+      "id": "ba607b88",
+      "aliases": [
+        "V Kohli"
+      ],
+      "formats": {
+        "ODI": 321,
+        "T20": 282,
+        "Test": 123,
+        "T20I": 118
+      },
+      "league": 282
+    },
+    "Babar Azam": {
+      "id": "8a75e999",
+      "aliases": [
+        "Babar Azam"
+      ],
+      "formats": {
+        "T20": 173,
+        "Test": 68,
+        "ODI": 142,
+        "T20I": 142,
+        "MDM": 1
+      },
+      "league": 110
+    }
+  },
+  "portraits": 2,
+  "glb": 0
+}

@@ -1,0 +1,9 @@
+{
+  "name":"PerformanceIQ",
+  "short_name":"PerformanceIQ",
+  "start_url":"./",
+  "display":"standalone",
+  "background_color":"#092044",
+  "theme_color":"#092044",
+  "icons":[{"src":"icon.png","sizes":"192x192","type":"image/png"}]
+}

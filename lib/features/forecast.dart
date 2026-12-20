@@ -14,7 +14,9 @@ class _ForecastState extends State<Forecast> {
   late final future = rootBundle
       .loadString('assets/models/forecast.json')
       .then((s) => jsonDecode(s) as Map);
-  late String? format = widget.player.formats.firstOrNull;
+  late String? format = widget.player.formats.contains('T20')
+      ? 'T20'
+      : widget.player.formats.firstOrNull;
   double? scenario;
   bool reveal = false;
   @override

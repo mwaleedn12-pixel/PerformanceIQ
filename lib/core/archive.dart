@@ -6,7 +6,7 @@ final _cache = <Uri, (DateTime, http.Response)>{};
 final _pending = <Uri, Future<http.Response>>{};
 void invalidate() => _cache.clear();
 Future<http.Response> get(Uri uri, {Map<String, String>? headers}) {
-  if (!SupabaseConfig.isConfigured) return offline(uri);
+  if (!SupabaseConfig.remoteArchive) return offline(uri);
   final hit = _cache[uri];
   if (hit != null && DateTime.now().difference(hit.$1).inMinutes < 5) {
     return Future.value(hit.$2);

@@ -24,9 +24,39 @@ class Account {
         .from('profiles')
         .select('settings')
         .eq('user_id', id!)
-        .maybeSingle();
+        .maybeSingle()
+        .timeout(const Duration(seconds: 12));
     if (row != null) data = Map.from(row['settings']);
     loaded = true;
+  }
+
+  Future<void> checkRemote() async {
+    if (id == null || db?.auth.currentUser?.id != id) {
+      throw StateError('Session changed');
+    }
+    final row = await db!
+        .from('profiles')
+        .select('settings')
+        .eq('user_id', id!)
+        .single()
+        .timeout(const Duration(seconds: 12));
+    if (!sameSettings(row['settings'], data)) {
+      throw StateError('Settings mismatch');
+    }
+  }
+
+  static bool sameSettings(dynamic a, dynamic b) {
+    if (a is Map && b is Map) {
+      return a.length == b.length &&
+          a.keys.every(
+            (key) => b.containsKey(key) && sameSettings(a[key], b[key]),
+          );
+    }
+    if (a is List && b is List) {
+      return a.length == b.length &&
+          a.asMap().entries.every((e) => sameSettings(e.value, b[e.key]));
+    }
+    return a == b;
   }
 
   Future<void> save() {
@@ -44,11 +74,14 @@ class Account {
     if (!loaded || db?.auth.currentUser?.id != id) {
       throw StateError('Session changed');
     }
-    await db!.from('profiles').upsert({
-      'user_id': id,
-      'settings': jsonDecode(snapshot),
-      'updated_at': DateTime.now().toUtc().toIso8601String(),
-    });
+    await db!
+        .from('profiles')
+        .upsert({
+          'user_id': id,
+          'settings': jsonDecode(snapshot),
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        })
+        .timeout(const Duration(seconds: 12));
   }
 }
 

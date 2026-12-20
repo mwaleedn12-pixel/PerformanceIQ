@@ -13,7 +13,8 @@ coverage/
 
 # IDEs
 .idea/
-.vscode/
+.vscode/*
+!.vscode/launch.json
 *.iml
 
 # Platform generated files
@@ -25,3 +26,8 @@ __pycache__/
 *.jks
 *.keystore
 android/key.properties
+
+# Project-local Supabase CLI and local state
+node_modules/
+supabase/.temp/
+supabase/.branches/

@@ -142,7 +142,7 @@ def main() -> int:
     parser.add_argument("--limit", type=int, help="Import only the first N matches (for a small initial load)")
     args = parser.parse_args()
 
-    base_url = os.environ.get("SUPABASE_URL", "https://xiytslnscinehqvczxux.supabase.co").strip()
+    base_url = os.environ.get("SUPABASE_URL", "https://otwpzuezgnqnjhsurswk.supabase.co").strip()
     secret = (os.environ.get("SUPABASE_SECRET_KEY") or getpass.getpass("Supabase secret key (input hidden): ")).strip()
     if not secret.strip():
         print("A Supabase secret key is required.", file=sys.stderr)

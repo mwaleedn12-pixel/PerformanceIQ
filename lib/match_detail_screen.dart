@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'core/archive.dart' as http;
+import 'core/local.dart' show offline as localOffline;
 
 import 'core/supabase_config.dart';
 import 'models/match_record.dart';
@@ -20,6 +21,7 @@ class MatchDetailScreen extends StatefulWidget {
 class _MatchDetailScreenState extends State<MatchDetailScreen> {
   Map<String, dynamic>? _data;
   String? _error;
+  bool _usingOffline = false;
   bool _loading = true;
   late int _powerplayEnd;
   late int _middleEnd;
@@ -58,6 +60,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _usingOffline = false;
     });
     try {
       final uri = Uri.parse('${SupabaseConfig.url}/rest/v1/cricket_matches')
@@ -91,11 +94,31 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
         _loading = false;
       });
     } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _error = error.toString();
-        _loading = false;
-      });
+      try {
+        final fallback = await localOffline(Uri.parse(
+          '${SupabaseConfig.url}/rest/v1/cricket_matches',
+        ).replace(queryParameters: {
+          'select': 'full_data',
+          'match_id': 'eq.${widget.match.matchId}',
+          'limit': '1',
+        }));
+        if (fallback.statusCode != 200) throw StateError('Bundled archive unavailable');
+        final rows = jsonDecode(fallback.body) as List<dynamic>;
+        if (rows.isEmpty) throw StateError('Match is not in the bundled archive');
+        if (!mounted) return;
+        setState(() {
+          _data = Map<String, dynamic>.from(rows.first['full_data'] as Map);
+          _usingOffline = true;
+          _error = 'Remote match unavailable; showing bundled archive data.';
+          _loading = false;
+        });
+      } catch (_) {
+        if (!mounted) return;
+        setState(() {
+          _error = error.toString();
+          _loading = false;
+        });
+      }
     }
   }
 
@@ -111,6 +134,11 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
           padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
           children: [
             _hero(match),
+            if (_usingOffline)
+              const ListTile(
+                leading: Icon(Icons.cloud_off),
+                title: Text('Offline match data'),
+              ),
             if (_data != null)
               FilledButton.icon(
                 onPressed: () => showReport(context, report(_data!)),
@@ -125,7 +153,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
                   child: CircularProgressIndicator(color: Color(0xFF00D4FF)),
                 ),
               )
-            else if (_error != null)
+            else if (_error != null && _data == null)
               _errorCard()
             else if (innings.isEmpty)
               _panel(

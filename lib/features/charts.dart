@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../core/design.dart';
 
 class SeriesBars extends StatelessWidget {
   const SeriesBars(this.title, this.values, {super.key});
@@ -43,8 +42,8 @@ class SeriesBars extends StatelessWidget {
                                 height: 72 * v / max,
                                 decoration: BoxDecoration(
                                   color: v == max
-                                      ? AppColors.lime
-                                      : AppColors.cyan,
+                                      ? Theme.of(context).colorScheme.tertiary
+                                      : Theme.of(context).colorScheme.primary,
                                   borderRadius: BorderRadius.circular(4),
                                 ),
                               ),
@@ -56,9 +55,12 @@ class SeriesBars extends StatelessWidget {
                 ],
               ),
             ),
-            const Text(
+            Text(
               'Cricsheet • tap a bar for its value',
-              style: TextStyle(fontSize: 11, color: AppColors.muted),
+              style: TextStyle(
+                fontSize: 11,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
         ),

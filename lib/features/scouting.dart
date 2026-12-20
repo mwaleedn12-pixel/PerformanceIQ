@@ -7,6 +7,14 @@ import '../models/player_record.dart';
 import 'showcase.dart';
 
 typedef RowData = Map<String, dynamic>;
+double tiedPercentile(List<RowData> rows, String metric, num value) {
+  final valid = rows.where((row) => row[metric] is num).toList();
+  if (valid.isEmpty) return 0;
+  final below = valid.where((row) => row[metric] < value).length;
+  final tied = valid.where((row) => row[metric] == value).length;
+  return 100 * (below + tied / 2) / valid.length;
+}
+
 double distance(RowData a, RowData b, {bool bowling = false}) {
   final deltas = <double>[];
   void add(String key, double scale) {
@@ -119,6 +127,7 @@ class _ScoutingState extends State<Scouting> {
   String? id, team;
   String query = '';
   bool includeBowling = true;
+  String benchmarkCohort = 'All players';
   final selected = <String>{};
   final roles = <String, String>{};
   late final data = league();
@@ -142,6 +151,16 @@ class _ScoutingState extends State<Scouting> {
                   p['consistency'] != null,
             )
             .toList();
+        final cohort = all.where((player) {
+          final batting = (player['balls'] as num) >= 100;
+          final bowling = (player['legal'] as num) >= 100;
+          return switch (benchmarkCohort) {
+            'Batters' => batting,
+            'Bowlers' => bowling,
+            'All-rounders' => batting && bowling,
+            _ => true,
+          };
+        }).toList();
         final focus = pool.firstWhere(
           (p) => p['player_id'] == (id ?? '8a75e999'),
           orElse: () => pool.first,
@@ -221,17 +240,28 @@ class _ScoutingState extends State<Scouting> {
               ],
               onChanged: (v) => setState(() => id = v),
             ),
+            DropdownButton<String>(
+              value: benchmarkCohort,
+              isExpanded: true,
+              items: const ['All players', 'Batters', 'Bowlers', 'All-rounders']
+                  .map((value) => DropdownMenuItem(value: value, child: Text('Benchmark cohort: $value')))
+                  .toList(),
+              onChanged: (value) => setState(() => benchmarkCohort = value ?? 'All players'),
+            ),
             for (final k in ['average', 'strike_rate', 'consistency'])
-              ListTile(
-                title: Text(k.replaceAll('_', ' ')),
-                subtitle: LinearProgressIndicator(
-                  value:
-                      pool.where((r) => r[k] <= focus[k]).length / pool.length,
+              if (focus[k] is num && cohort.any((row) => row[k] is num))
+                ListTile(
+                  title: Text(k.replaceAll('_', ' ')),
+                  subtitle: LinearProgressIndicator(
+                    value: tiedPercentile(cohort, k, focus[k] as num) / 100,
+                  ),
+                  trailing: Text('${tiedPercentile(cohort, k, focus[k] as num).round()}%'),
+                )
+              else
+                ListTile(
+                  title: Text(k.replaceAll('_', ' ')),
+                  subtitle: const Text('Insufficient player data for this cohort.'),
                 ),
-                trailing: Text(
-                  '${(100 * pool.where((r) => r[k] <= focus[k]).length / pool.length).round()}%',
-                ),
-              ),
             const Text(
               'Percent of qualifying players at or below this value. Closest profiles by scaled Euclidean distance:',
             ),

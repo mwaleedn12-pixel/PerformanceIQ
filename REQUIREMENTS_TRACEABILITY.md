@@ -38,7 +38,7 @@ A = test/app_test.dart, R = test/archive_test.dart, P = test/preview_test.dart, 
 | FR-28 Team Combination Analyzer | Partially implemented | features/scouting | P screen | PSL | Add roles, batting/bowling sample eligibility indicators, and a wicketkeeper completeness check; lineup persistence remains |
 | FR-29 Opponent Weakness Finder | Implemented with sample limits | features/scouting | P screen | PSL | Shows opponent phase run rates from bundled ball-by-ball data; minimum 3 matches and 18 legal balls per phase |
 | FR-30 Player Similarity Finder | Implemented but unverified | features/scouting | P screen | PSL | Uses scaled batting profile distance and optionally includes economy/wicket rate when both players have 100+ legal balls; numerical fixtures remain |
-| FR-31 Benchmarking | Implemented but unverified | features/scouting | P screen | PSL | Test ties and additional cohorts |
+| FR-31 Benchmarking | Implemented but unverified | features/scouting | P screen | PSL | Offers all-player, batter, bowler, and all-rounder cohorts with tie-aware mid-rank percentiles; numerical checks remain |
 | FR-32 CSV and Excel Data Import | Partially implemented | tools/dataset.py | D | Python, openpyxl, service key for uploads | Desktop only, verify end-to-end upload |
 | FR-33 Data Cleaning and Validation | Partially implemented | tools/dataset.py, tools/import_cricsheet.py | D M | Python | Broader schemas and validation history |
 | FR-34 Auto Analytics Generation | Partially implemented | tools/lines.py, tools/bundle.py, migrations | M R | Python, SQL | Test reimports against staging |

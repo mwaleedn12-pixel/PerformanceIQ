@@ -67,8 +67,94 @@ class SeriesBars extends StatelessWidget {
   }
 }
 
+class SeriesWorm extends StatelessWidget {
+  const SeriesWorm(this.title, this.values, {super.key});
+  final String title;
+  final List<int> values;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 140,
+            width: double.infinity,
+            child: CustomPaint(
+              painter: _WormPainter(
+                values,
+                Theme.of(context).colorScheme.primary,
+                Theme.of(context).colorScheme.outlineVariant,
+              ),
+            ),
+          ),
+          Text(
+            'Cumulative score by over • final ${values.isEmpty ? 0 : values.last} runs',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _WormPainter extends CustomPainter {
+  _WormPainter(this.values, this.line, this.grid);
+  final List<int> values;
+  final Color line, grid;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (values.isEmpty) return;
+    final bounds = Rect.fromLTRB(4, 6, size.width - 8, size.height - 8);
+    final maxScore = values.fold<int>(
+      1,
+      (max, value) => value > max ? value : max,
+    );
+    final gridPaint = Paint()
+      ..color = grid
+      ..strokeWidth = 1;
+    for (var i = 0; i < 4; i++) {
+      final y = bounds.bottom - bounds.height * i / 3;
+      canvas.drawLine(
+        Offset(bounds.left, y),
+        Offset(bounds.right, y),
+        gridPaint,
+      );
+    }
+    final points = [
+      for (var i = 0; i < values.length; i++)
+        Offset(
+          values.length == 1
+              ? bounds.left
+              : bounds.left + bounds.width * i / (values.length - 1),
+          bounds.bottom - bounds.height * values[i] / maxScore,
+        ),
+    ];
+    final path = Path()..moveTo(points.first.dx, points.first.dy);
+    for (final point in points.skip(1)) {
+      path.lineTo(point.dx, point.dy);
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = line
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _WormPainter old) =>
+      old.values != values || old.line != line || old.grid != grid;
+}
+
 Widget overChart(Map innings) {
-  final runs = <int>[], falls = <String>[];
+  final runs = <int>[], cumulative = <int>[], falls = <String>[];
   int total = 0;
   for (final over in innings['overs'] ?? []) {
     int n = 0;
@@ -84,10 +170,12 @@ Widget overChart(Map innings) {
       }
     }
     runs.add(n);
+    cumulative.add(total);
   }
   return Column(
     children: [
       SeriesBars('Runs by over • ${innings["team"]}', runs),
+      SeriesWorm('Innings worm • ${innings["team"]}', cumulative),
       if (falls.isNotEmpty)
         ExpansionTile(
           title: const Text('Fall of wickets'),

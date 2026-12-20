@@ -21,7 +21,7 @@ A = test/app_test.dart, R = test/archive_test.dart, P = test/preview_test.dart, 
 | FR-11 Player Performance DNA | Implemented with normalized profile chart | player_profile_screen | P screen | Local | Adds five-axis normalized radar for batting average, strike rate, boundary share, bowling economy and fielding; absent data leaves axes empty |
 | FR-12 Team Directory and Profile | Partially implemented | team_profile_screen, main | R | Local | Team emblems and historical roster enrichment |
 | FR-13 Team Analytics | Partially implemented | team_profile_screen | R | Local | Filtered team profile now includes venue records for grounds with at least three matches; interactive trends remain |
-| FR-14 Match Directory and Match Details | Partially implemented | match_detail_screen, features/charts | P | Local | Innings scorecards now include batter-pair partnerships and ball counts; worm charts and shortened-game validation remain |
+| FR-14 Match Directory and Match Details | Partially implemented | match_detail_screen, features/charts | P | Local | Scorecards now include partnerships and cumulative innings worm chart; shortened-game validation remains |
 | FR-15 Historical Statistics | Partially implemented | main, models/match_record | P search | Local | Remote lineup search and pagination |
 | FR-16 Player Comparison | Implemented with pressure proxy | player_comparison_screen | P | Local | Normalized six-axis radar and format/period-filtered final-five-over batting/bowling outputs; close-chase-specific pressure remains unmodelled |
 | FR-17 Team Comparison | Partially implemented | team_comparison_screen | P | Local | Historical comparison charts |

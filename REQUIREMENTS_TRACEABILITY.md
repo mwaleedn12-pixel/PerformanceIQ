@@ -43,7 +43,7 @@ A = test/app_test.dart, R = test/archive_test.dart, P = test/preview_test.dart, 
 | FR-33 Data Cleaning and Validation | Partially implemented | tools/dataset.py, tools/import_cricsheet.py | D M | Python | Optional CSV error report records rejected row numbers and reasons; broader schemas and validation history remain |
 | FR-34 Auto Analytics Generation | Partially implemented | tools/lines.py, tools/bundle.py, migrations | M R | Python, SQL | Test reimports against staging |
 | FR-35 AI Match Report | Partially implemented | features/lab, match_detail_screen | A P | Local | Statistical report now includes innings wickets/boundaries and top batter strike rate/bowler economy; optional AI narrative remains blocked on provider setup |
-| FR-36 AI Sports Analyst Chat | Partially implemented | features/lab, supabase/functions/analyst | P R | Local, optional AI | General retrieval, quotas and provider validation |
+| FR-36 AI Sports Analyst Chat | Partially implemented | features/lab, supabase/functions/analyst, 202612210001_analyst_daily_quota | P R | Local, optional AI | Adds atomic 20-call daily per-user quota and provider response validation; broader retrieval and live provider verification remain |
 | FR-37 Saved Reports | Partially implemented | features/lab, core/account | P | Local, profiles | Test rename, deletion, cross-device conflict handling |
 | FR-38 Report Export and Sharing | Implemented but unverified | features/lab, MainActivity.kt | P dialog | Android | Verify print to PDF and share sheet on device |
 | FR-39 Favorites and Watchlist | Partially implemented | main, core/account | A P | Local, profiles | Dedicated watchlist, stable ID migration |

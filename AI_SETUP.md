@@ -4,6 +4,8 @@ The Analyst tab supports explicit metric queries such as “Most wickets” or �
 
 ## Optional AI summaries
 
-Review supabase/functions/analyst/index.ts. Deploy the function named analyst to a configured test project with JWT verification. Set AI_CHAT_URL to a trusted HTTPS chat-completions endpoint, AI_MODEL to a model supported by that endpoint, and AI_API_KEY in the Edge Function secret store. Never set these in Flutter. The function uses the project URL and anonymous key supplied by the Edge environment. It validates the current user and allowlists metrics, fetches its own top five ranking rows, and supplies public names, values and sample counts only. Keep provider spending limits and add per-user quotas before opening to the public.
+Review supabase/functions/analyst/index.ts. Deploy the function named analyst to a configured test project with JWT verification. Set AI_CHAT_URL to a trusted HTTPS chat-completions endpoint, AI_MODEL to a model supported by that endpoint, and AI_API_KEY in the Edge Function secret store. Never set these in Flutter. The function uses the project URL and anonymous key supplied by the Edge environment. It validates the current user and allowlists metrics, fetches its own top five ranking rows, and supplies public names, values and sample counts only. Configure provider spending limits before opening to the public.
+
+Apply `supabase/migrations/202612210001_analyst_daily_quota.sql` before deploying the updated function. It limits each signed-in user to 20 provider requests per UTC date; usage is checked atomically in Postgres.
 
 Add `--dart-define=AI_ENABLED=true` to the Supabase launch command and sign in. A successful response displays an AI summary with source rows. Provider or network failure leaves local facts visible. Verify number fidelity against the table. Provider output may be inaccurate. No external AI provider was invoked or verified during this build.

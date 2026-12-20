@@ -19,6 +19,9 @@ Deno.serve(async (req) => {
     if (!["runs","wickets","average","strike_rate","economy","sixes","fours","catches","consistency","recent"].includes(metric)) {
       return reply({ error: "Unsupported metric" }, 400);
     }
+    const { data: allowed, error: quotaError } = await db.rpc("consume_analyst_quota", { p_limit: 20 });
+    if (quotaError) return reply({ error: "Usage limit unavailable" }, 503);
+    if (allowed !== true) return reply({ error: "Daily analyst limit reached (20 requests). Try again tomorrow." }, 429);
     let q = db.rpc("rankings").not(metric,"is",null);
     if (metric === "economy") q = q.gte("legal",30);
     if (["average","strike_rate"].includes(metric)) q = q.gte("balls",30);
@@ -34,7 +37,11 @@ Deno.serve(async (req) => {
       ]}),
     });
     if (!response.ok) return reply({error:"Provider unavailable"},502);
-    const answer = (await response.json()).choices?.[0]?.message?.content;
-    return typeof answer === "string" ? reply({answer}) : reply({error:"No answer"},502);
+    const payload = await response.json();
+    const answer = payload?.choices?.[0]?.message?.content;
+    if (typeof answer !== "string" || answer.trim().length === 0 || answer.length > 2000) {
+      return reply({error:"Invalid provider response"},502);
+    }
+    return reply({answer:answer.trim()});
   } catch { return reply({error:"Analysis unavailable"},503); }
 });

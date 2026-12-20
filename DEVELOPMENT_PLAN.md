@@ -15,6 +15,7 @@
 - FR-32 CSV/XLSX import now validates mapped headers before reading and reports available columns when a mapping is wrong.
 - FR-33 data validation can export rejected row numbers and reasons with `--error-report <path>`.
 - FR-35 match reports now include innings wickets/boundaries and leading batter strike rate/bowler economy; AI narrative still needs a configured provider.
+- FR-36 analyst endpoint now enforces a per-user daily request quota and rejects malformed/oversized provider output; apply its migration before deployment.
 - Phases 1–2. Restored Android in isolation, offline pub get resolved, layout and wicket regressions tested. APK attempt returned No Android SDK.
 - Phases 3–6. Material shell, Inter, launch flow, real Supabase Auth integration, and guest settings added. Android camera and auth callback tests pending.
 - Phases 7–9. Added profile sections, stats, rankings, scorecard chart, saved reports, administrator validation tool and new SQL migration. Remote rollout pending.

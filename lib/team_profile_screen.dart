@@ -92,6 +92,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
   String _seasonFilter = 'All seasons';
   String _tournamentFilter = 'All tournaments';
   DateTimeRange? _dateRange;
+  int _trendWindow = 10;
 
   Future<TeamAnalytics> _loadAnalytics() => loadTeamAnalytics(widget.teamName);
 
@@ -247,6 +248,98 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
   String _dateLabel(DateTime date) =>
       '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 
+  Widget _trendPanel(TeamAnalytics data) {
+    final matches = data.recentMatches
+        .take(_trendWindow)
+        .toList()
+        .reversed
+        .toList();
+    final colors = Theme.of(context).colorScheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Expanded(child: _TeamEyebrow('RUN SCORING TREND')),
+                DropdownButton<int>(
+                  value: _trendWindow,
+                  isDense: true,
+                  underline: const SizedBox.shrink(),
+                  items: const [5, 10, 20]
+                      .map(
+                        (count) => DropdownMenuItem(
+                          value: count,
+                          child: Text('Last $count'),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (count) {
+                    if (count != null) setState(() => _trendWindow = count);
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Runs scored and conceded in the most recent filtered matches.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            if (matches.isEmpty)
+              const SizedBox(
+                height: 110,
+                child: Center(
+                  child: Text('No match trend data for these filters.'),
+                ),
+              )
+            else
+              SizedBox(
+                height: 130,
+                child: CustomPaint(
+                  painter: _TeamRunTrendPainter(
+                    matches
+                        .map((match) => match.runsScored.toDouble())
+                        .toList(),
+                    matches
+                        .map((match) => match.runsConceded.toDouble())
+                        .toList(),
+                    colors.primary,
+                    colors.tertiary,
+                    colors.outlineVariant,
+                  ),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 16,
+              children: [
+                _trendLegend('Scored', colors.primary),
+                _trendLegend('Conceded', colors.tertiary),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _trendLegend(String label, Color color) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 9,
+        height: 9,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
+      const SizedBox(width: 5),
+      Text(label, style: Theme.of(context).textTheme.labelSmall),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -276,6 +369,8 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
               _heroCard(data),
               const SizedBox(height: 16),
               _filterPanel(allData),
+              const SizedBox(height: 22),
+              _trendPanel(data),
               const SizedBox(height: 22),
               const _TeamEyebrow('MATCH RECORD'),
               const SizedBox(height: 10),
@@ -948,6 +1043,75 @@ class _TeamMetric {
   final String label;
   final String value;
   final IconData icon;
+}
+
+class _TeamRunTrendPainter extends CustomPainter {
+  _TeamRunTrendPainter(
+    this.scored,
+    this.conceded,
+    this.scoredColor,
+    this.concededColor,
+    this.gridColor,
+  );
+
+  final List<double> scored;
+  final List<double> conceded;
+  final Color scoredColor;
+  final Color concededColor;
+  final Color gridColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const inset = 8.0;
+    final plotWidth = size.width - inset * 2;
+    final plotHeight = size.height - inset * 2;
+    final maximum = [
+      ...scored,
+      ...conceded,
+    ].fold<double>(1, (maxValue, value) => maxValue > value ? maxValue : value);
+    final grid = Paint()
+      ..color = gridColor
+      ..strokeWidth = 1;
+    for (var row = 0; row < 4; row++) {
+      final y = inset + plotHeight * row / 3;
+      canvas.drawLine(Offset(inset, y), Offset(size.width - inset, y), grid);
+    }
+
+    void drawSeries(List<double> values, Color color) {
+      if (values.isEmpty) return;
+      final points = [
+        for (var index = 0; index < values.length; index++)
+          Offset(
+            values.length == 1
+                ? size.width / 2
+                : inset + plotWidth * index / (values.length - 1),
+            size.height - inset - plotHeight * values[index] / maximum,
+          ),
+      ];
+      final path = Path()..moveTo(points.first.dx, points.first.dy);
+      for (final point in points.skip(1)) {
+        path.lineTo(point.dx, point.dy);
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+      for (final point in points) {
+        canvas.drawCircle(point, 3, Paint()..color = color);
+      }
+    }
+
+    drawSeries(scored, scoredColor);
+    drawSeries(conceded, concededColor);
+  }
+
+  @override
+  bool shouldRepaint(covariant _TeamRunTrendPainter old) => true;
 }
 
 class _TeamEyebrow extends StatelessWidget {

@@ -802,55 +802,100 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
             ),
       body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () async {
-            http.invalidate();
-            await _loadCricketData();
-            if (_showHistory || _showMatches) await _loadMatchDirectory();
-          },
-          child: SingleChildScrollView(
-            key: PageStorageKey(_signedIn ? _selectedSection : -1),
-            physics: const AlwaysScrollableScrollPhysics(),
-            child: Center(
-              child: Container(
-                constraints: const BoxConstraints(maxWidth: 740),
-                padding: const EdgeInsets.all(16),
-                child: !_signedIn
-                    ? _authPanel()
-                    : switch (_selectedSection) {
-                        0 => _homeDashboard(),
-                        1 => _playerDirectory(),
-                        2 => Column(
-                          children: [
-                            action(
-                              'Player comparison',
-                              Icons.people,
-                              _openPlayerComparison,
-                            ),
-                            action(
-                              'Team comparison',
-                              Icons.shield,
-                              _openTeamComparison,
-                            ),
-                            action('Rankings', Icons.leaderboard, rankings),
-                            action(
-                              'PSL scouting lab',
-                              Icons.analytics,
-                              () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => const Scouting(),
-                                ),
-                              ),
-                            ),
-                          ],
+        child: Column(
+          children: [
+            ValueListenableBuilder<bool>(
+              valueListenable: http.usingOfflineArchive,
+              builder: (context, offline, _) => offline
+                  ? Material(
+                      color: Theme.of(context).colorScheme.tertiaryContainer,
+                      child: ListTile(
+                        dense: true,
+                        leading: Icon(
+                          Icons.cloud_off_rounded,
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onTertiaryContainer,
                         ),
-                        3 => const Analyst(),
-                        _ => _profilePanel(),
-                      },
+                        title: Text(
+                          'Offline archive',
+                          style: TextStyle(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onTertiaryContainer,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'A remote request failed. Showing bundled data where available.',
+                          style: TextStyle(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onTertiaryContainer,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: () async {
+                  http.invalidate();
+                  await _loadCricketData();
+                  if (_showHistory || _showMatches) await _loadMatchDirectory();
+                },
+                child: SingleChildScrollView(
+                  key: PageStorageKey(_signedIn ? _selectedSection : -1),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  child: Center(
+                    child: Container(
+                      constraints: const BoxConstraints(maxWidth: 740),
+                      padding: const EdgeInsets.all(16),
+                      child: !_signedIn
+                          ? _authPanel()
+                          : switch (_selectedSection) {
+                              0 => _homeDashboard(),
+                              1 => _playerDirectory(),
+                              2 => Column(
+                                children: [
+                                  action(
+                                    'Player comparison',
+                                    Icons.people,
+                                    _openPlayerComparison,
+                                  ),
+                                  action(
+                                    'Team comparison',
+                                    Icons.shield,
+                                    _openTeamComparison,
+                                  ),
+                                  action(
+                                    'Rankings',
+                                    Icons.leaderboard,
+                                    rankings,
+                                  ),
+                                  action(
+                                    'PSL scouting lab',
+                                    Icons.analytics,
+                                    () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => const Scouting(),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              3 => const Analyst(),
+                              _ => _profilePanel(),
+                            },
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );

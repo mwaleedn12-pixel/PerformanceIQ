@@ -1,12 +1,23 @@
+import 'package:flutter/foundation.dart';
+
 import 'local.dart';
 import 'supabase_config.dart';
 import 'package:http/http.dart' as http;
 
 final _cache = <Uri, (DateTime, http.Response)>{};
 final _pending = <Uri, Future<http.Response>>{};
-void invalidate() => _cache.clear();
+final usingOfflineArchive = ValueNotifier(false);
+
+void invalidate() {
+  _cache.clear();
+  usingOfflineArchive.value = false;
+}
+
 Future<http.Response> get(Uri uri, {Map<String, String>? headers}) async {
-  if (!SupabaseConfig.isConfigured) return offline(uri);
+  if (!SupabaseConfig.isConfigured) {
+    usingOfflineArchive.value = true;
+    return offline(uri);
+  }
   final hit = _cache[uri];
   if (hit != null && DateTime.now().difference(hit.$1).inMinutes < 5) {
     return Future.value(hit.$2);
@@ -17,6 +28,7 @@ Future<http.Response> get(Uri uri, {Map<String, String>? headers}) async {
       () => _fetch(uri, headers).whenComplete(() => _pending.remove(uri)),
     );
   } catch (_) {
+    usingOfflineArchive.value = true;
     return offline(uri);
   }
 }

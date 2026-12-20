@@ -2862,25 +2862,10 @@ class _AuthScreenState extends State<AuthScreen> {
         const SizedBox(height: 22),
         _sectionTitle('FOLLOWING'),
         const SizedBox(height: 8),
-        _profileCard(
-          children: [
-            _favoriteGroup(
-              'PLAYERS',
-              Icons.person_outline_rounded,
-              _favoritePlayers,
-              {
-                ..._favoritePlayers,
-                ..._directoryPlayers.take(3).map((p) => p.name),
-              }.toList(),
-            ),
-            const Divider(height: 22, color: Color(0xFF263956)),
-            _favoriteGroup(
-              'TEAMS',
-              Icons.shield_outlined,
-              _favoriteTeams,
-              {..._favoriteTeams, ..._availableTeams.take(12)}.toList(),
-            ),
-          ],
+        action(
+          'Manage watchlist • ${_favoritePlayers.length} players, ${_favoriteTeams.length} teams',
+          Icons.bookmark_outline,
+          _openWatchlist,
         ),
         const SizedBox(height: 22),
         SwitchListTile(
@@ -2919,6 +2904,40 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
+  void _openWatchlist() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => StatefulBuilder(
+          builder: (_, refresh) => Scaffold(
+          appBar: AppBar(title: const Text('My watchlist')),
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              const Text('Follow players and teams to keep them close at hand.'),
+              const SizedBox(height: 16),
+              _favoriteGroup(
+                'PLAYERS',
+                Icons.person_outline_rounded,
+                _favoritePlayers,
+                {..._favoritePlayers, ..._directoryPlayers.take(12).map((p) => p.name)}.toList(),
+                onChanged: () => refresh(() {}),
+              ),
+              const Divider(height: 28),
+              _favoriteGroup(
+                'TEAMS',
+                Icons.shield_outlined,
+                _favoriteTeams,
+                {..._favoriteTeams, ..._availableTeams}.toList(),
+                onChanged: () => refresh(() {}),
+              ),
+            ],
+          ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _sectionTitle(String title) => Text(
     title,
     style: const TextStyle(
@@ -2947,6 +2966,7 @@ class _AuthScreenState extends State<AuthScreen> {
     IconData icon,
     Set<String> favorites,
     List<String> suggestions,
+    {VoidCallback? onChanged},
   ) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -2996,6 +3016,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 onSelected: (selected) => setState(() {
                   selected ? favorites.add(name) : favorites.remove(name);
                   persist();
+                  onChanged?.call();
                 }),
               ),
             )

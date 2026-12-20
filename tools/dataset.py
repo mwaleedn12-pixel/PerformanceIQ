@@ -10,6 +10,12 @@ from datetime import date
 from pathlib import Path
 from lines import summarize
 
+def require_columns(headers, requested):
+    missing = [name for name in requested if name not in headers]
+    if missing:
+        available = ", ".join(str(name) for name in headers if name is not None)
+        raise ValueError(f"Missing column(s): {', '.join(missing)}. Available columns: {available or '(none)'}")
+
 def rows(path, id_column, data_column):
     if path.stat().st_size > 128*1024*1024:
         raise ValueError("Maximum file size is 128 MiB")
@@ -32,7 +38,11 @@ def rows(path, id_column, data_column):
         book=openpyxl.load_workbook(path,read_only=True,data_only=True,keep_links=False)
         try:
             values=book.active.values
-            header=list(next(values))
+            try:
+                header=list(next(values))
+            except StopIteration as err:
+                raise ValueError("Workbook's active sheet is empty") from err
+            require_columns(header, [id_column, data_column])
             for row in values:
                 yield row[header.index(id_column)],row[header.index(data_column)]
         finally:
@@ -40,7 +50,9 @@ def rows(path, id_column, data_column):
     elif ext == ".csv":
         csv.field_size_limit(16000000)
         with path.open(encoding="utf-8-sig",newline="") as stream:
-            for row in csv.DictReader(stream):
+            reader = csv.DictReader(stream)
+            require_columns(reader.fieldnames or [], [id_column, data_column])
+            for row in reader:
                 yield row[id_column],row[data_column]
     else:
         raise ValueError("Expected CSV, XLSX, JSON or ZIP")

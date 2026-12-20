@@ -12,6 +12,7 @@
 - FR-29 scouting now summarizes opponent run rates against a selected team by Powerplay, Middle and Death phases, with minimum sample thresholds.
 - FR-30 player similarity can optionally compare bowling economy and wicket rate when both players have enough bowling sample, alongside batting metrics.
 - FR-31 benchmarking adds batter/bowler/all-rounder cohorts and tie-aware percentile ranking.
+- FR-32 CSV/XLSX import now validates mapped headers before reading and reports available columns when a mapping is wrong.
 - Phases 1–2. Restored Android in isolation, offline pub get resolved, layout and wicket regressions tested. APK attempt returned No Android SDK.
 - Phases 3–6. Material shell, Inter, launch flow, real Supabase Auth integration, and guest settings added. Android camera and auth callback tests pending.
 - Phases 7–9. Added profile sections, stats, rankings, scorecard chart, saved reports, administrator validation tool and new SQL migration. Remote rollout pending.

@@ -1,7 +1,8 @@
-import 'package:performance_iq/features/mesh.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -144,24 +145,12 @@ void main() {
       expect(t.takeException(), isNull, reason: label);
     }
   });
-  testWidgets('photo and model fallback', (t) async {
+  testWidgets('player photo fallback renders', (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     await t.pumpWidget(
       MaterialApp(home: Scaffold(body: Showcase(samplePlayers[1]))),
     );
     expect(find.text('RS'), findsOneWidget);
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    await t.tap(find.text('3D view'));
-    await t.pumpAndSettle();
-    expect(find.textContaining('Representative avatar'), findsOneWidget);
-    final stage = find.byType(KitStage);
-    expect(stage, findsOneWidget);
-    await t.drag(stage, const Offset(90, 0));
-    await t.pump();
-    await t.tap(find.byTooltip('Reset camera'));
-    await t.pumpAndSettle();
-    debugDefaultTargetPlatformOverride = null;
-    expect(modelFor(samplePlayers[1]), endsWith('.glb'));
   });
 }

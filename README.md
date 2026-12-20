@@ -2,7 +2,7 @@
 
 **Beyond the Score.** A Flutter semester project for exploring cricket performance. The guest demo uses a [Cricsheet PSL archive](https://cricsheet.org/downloads/psl_json.zip) of 357 historical matches and 460 players, from February 2016 through May 2026. Data © Cricsheet under [ODC-By 1.0](https://opendatacommons.org/licenses/by/1.0/). The archive is bundled in compressed form with derived totals and a forecast model. Data is historical.
 
-<img src="docs/screenshots/home.png" width="220" alt="Flutter home preview"> <img src="docs/screenshots/model.png" width="220" alt="Representative avatar"> <img src="docs/screenshots/match.png" width="220" alt="Historical PSL match">
+<img src="docs/screenshots/home.png" width="220" alt="Flutter home preview"> <img src="docs/screenshots/match.png" width="220" alt="Historical PSL match">
 
 These are Flutter widget renders. The [Babar Azam image](https://commons.wikimedia.org/wiki/File:Babar_Azam.png) is credited to Pakistan Cricket on YouTube under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). See PLAYER_ASSETS.md.
 
@@ -16,7 +16,7 @@ flutter devices
 flutter run
 ```
 
-The app supports analysis of player form, teams, head-to-head results, innings and phases, searchable history, rankings, a scouting lab, deterministic analyst queries and statistical match summaries. Open a player for photos, representative 3D kits and the run forecast. Supabase accounts, remote tables and optional AI summaries need separate setup.
+The app supports analysis of player form, teams, head-to-head results, innings and phases, searchable history, rankings, a scouting lab, deterministic analyst queries and statistical match summaries. Open a player for a portrait, career analytics and the run forecast. Supabase accounts, remote tables and optional AI summaries need separate setup.
 
 - [User guide](USER_GUIDE.md) and [configuration](CONFIGURATION.md)
 - [Architecture](ARCHITECTURE.md), [database](DATABASE.md) and [Supabase setup](SUPABASE_SETUP.md)

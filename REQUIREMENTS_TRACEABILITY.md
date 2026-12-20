@@ -1,6 +1,6 @@
 # Traceability
 
-Basis: the 44 requirements in the attached implementation brief. The referenced SRS document was absent. Status refers to the delivered scope and records limitations even where the original commit said a feature was done. Completed and tested for FR-25 covers one historical model, as prioritized in the brief.
+Basis: the 44 functional requirements and supporting constraints in PerformanceIQ_SRDS_SRS.docx. Status refers to the delivered scope and records limitations even where an earlier commit described a feature as done. FR-25 covers one historical model and remains subject to the documented training-data limits.
 
 Dart paths are relative to lib with .dart omitted. MainActivity.kt is under android/app/src/main/kotlin/com/performanceiq/performance_iq. Migrations live under supabase/migrations. Local means no remote credentials are required for the core path. PSL means the bundled archive, independent of the configured backend.
 
@@ -12,7 +12,7 @@ A = test/app_test.dart, R = test/archive_test.dart, P = test/preview_test.dart, 
 | FR-02 User Profile | Partially implemented | main, core/account | A P | profiles | Test account sync, add profile pictures and privacy options |
 | FR-03 Home Dashboard | Partially implemented | main | P | Local | Add trends and carousel, broader personalization |
 | FR-04 Player Directory | Partially implemented | main, models/player_record | P | Local | Expand aliases and metadata, sort UI |
-| FR-05 Player Profile | Partially implemented | player_profile_screen, features/showcase, features/mesh | A P R | Local | More licensed photos, additional context filters, device profiling |
+| FR-05 Player Profile | Partially implemented | player_profile_screen, features/showcase | A P R | Local | More licensed photos, additional context filters, device profiling |
 | FR-06 Batting Analytics | Partially implemented | player_profile_screen | A R | Local | Check rare dismissals across every screen |
 | FR-07 Bowling Analytics | Partially implemented | player_profile_screen | A | Local | Reconcile all legacy formulas with imported lines |
 | FR-08 Fielding Analytics | Partially implemented | player_profile_screen | A | Local | Extend run-out and substitute fixtures |

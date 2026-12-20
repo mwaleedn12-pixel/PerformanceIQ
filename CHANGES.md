@@ -1,6 +1,8 @@
 # Local review inventory
 
-Branch rafay-development, parent commit 02cae71. No staged changes, commits, pushes, merges or applied migrations. The project had a user edit in analysis_options.yaml and an untracked pubspec.lock before development. The analyzer edit remains untouched and the lockfile was updated by dependency resolution.
+Starting point: branch `rafay-development` at `b243f97`, fetched from `origin`. The player profile 3D viewer and its GLB assets were removed per project direction. Photos, profile statistics and prediction features remain.
+
+Before the requested branch update, `main` was at `02cae71` with uncommitted changes. Those changes were preserved in local Git stashes and are not included in this feature change. The dependency lockfile now reflects the 3D package removal.
 
 ## Modified tracked files
 

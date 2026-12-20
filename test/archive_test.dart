@@ -1,12 +1,11 @@
-import 'dart:typed_data' show Endian;
 import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:performance_iq/core/local.dart';
 import 'package:performance_iq/features/scouting.dart';
 import 'package:performance_iq/features/lab.dart';
 import 'package:performance_iq/team_profile_screen.dart';
 import 'package:performance_iq/player_profile_screen.dart';
-import 'package:flutter/services.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -73,12 +72,5 @@ void main() {
     final pair = table(head);
     expect(pair, hasLength(2));
     expect(pair[0]['wins'] + pair[1]['wins'], pair[0]['games']);
-  });
-  test('GLB magic and length for each kit', () async {
-    for (final color in ['green', 'gold', 'blue']) {
-      final bytes = await rootBundle.load('assets/models/generic/$color.glb');
-      expect(bytes.getUint32(0, Endian.little), 0x46546c67);
-      expect(bytes.getUint32(8, Endian.little), bytes.lengthInBytes);
-    }
   });
 }

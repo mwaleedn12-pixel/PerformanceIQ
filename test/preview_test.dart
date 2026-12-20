@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -78,12 +79,6 @@ void main() {
     await tap('Home');
     await tap('View profile');
     await capture('player');
-    await tap('3D view');
-    await capture('model');
-    await t.tap(find.byTooltip('Front or back'));
-    await t.pumpAndSettle();
-    await capture('back');
-    await tap('Stats');
     await tap('Pressure performance');
     await capture('pressure');
     await t.pageBack();

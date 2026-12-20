@@ -50,7 +50,7 @@ A = test/app_test.dart, R = test/archive_test.dart, P = test/preview_test.dart, 
 | FR-40 Notifications | Implemented in-app | main | P settings | Local, remote match metadata | Followed-team alerts show unread count, mark-read state and empty state; background push is not configured |
 | FR-41 Admin Data Management | Partially implemented | features/curator, migrations | None | Supabase curator | Curator can edit player role, country, batting style and bowling style; broader match/data management remains |
 | FR-42 Data Source and Freshness | Partially implemented | features/curator, migrations | None | Supabase coverage view | Curator now shows readable latest import and match dates with coverage counts; broader remote screens still need freshness labels |
-| FR-43 Error and Empty States | Partially implemented | main, features/showcase, core/archive | A P | Local | Offline failover for configured remote and broad fault tests |
+| FR-43 Error and Empty States | Partially implemented | main, features/showcase, core/archive | A P | Local | Configured match-directory failures now fall back to bundled PSL data with an offline banner; broad remote failover and fault verification remain |
 | FR-44 Settings | Partially implemented | main, core/design | P | Local | Complete light styling across analytics and privacy settings |
 
 ## Android packaging evidence (2026-12-19)

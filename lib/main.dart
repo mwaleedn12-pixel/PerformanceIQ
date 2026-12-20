@@ -11,6 +11,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'core/archive.dart' as http;
+import 'core/local.dart' show league;
 
 import 'core/supabase_config.dart';
 import 'team_profile_screen.dart';
@@ -116,6 +117,7 @@ class _AuthScreenState extends State<AuthScreen> {
   List<MatchRecord>? _directoryMatches;
   bool _loadingMatches = false;
   String? _matchLoadError;
+  bool _usingOfflineMatches = false;
   List<PlayerRecord> get _directoryPlayers => _remotePlayers ?? samplePlayers;
   String _preferredFormat = 'T20';
   final _favoritePlayers = <String>{}, _favoriteTeams = <String>{};
@@ -627,14 +629,31 @@ class _AuthScreenState extends State<AuthScreen> {
       if (!mounted) return;
       setState(() {
         _directoryMatches = rows.map(MatchRecord.fromSupabase).toList();
+        _usingOfflineMatches = false;
         _loadingMatches = false;
       });
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _matchLoadError = error.toString();
-        _loadingMatches = false;
-      });
+      try {
+        final archive = await league();
+        final bundled = (archive['matches'] as List)
+            .cast<Map<String, dynamic>>()
+            .map((match) => MatchRecord.fromSupabase(match))
+            .toList();
+        if (!mounted) return;
+        setState(() {
+          _directoryMatches = bundled;
+          _usingOfflineMatches = true;
+          _matchLoadError = 'Remote match directory unavailable. Showing bundled PSL archive.';
+          _loadingMatches = false;
+        });
+      } catch (_) {
+        if (!mounted) return;
+        setState(() {
+          _matchLoadError = error.toString();
+          _loadingMatches = false;
+        });
+      }
     }
   }
 
@@ -2442,7 +2461,7 @@ class _AuthScreenState extends State<AuthScreen> {
         const SizedBox(height: 12),
         if (_loadingMatches)
           const LinearProgressIndicator(minHeight: 2, color: Color(0xFF00D4FF)),
-        if (_matchLoadError != null)
+        if (_matchLoadError != null && _directoryMatches == null)
           Material(
             color: const Color(0xFF2A2016),
             borderRadius: BorderRadius.circular(10),
@@ -2470,6 +2489,12 @@ class _AuthScreenState extends State<AuthScreen> {
             ),
           )
         else ...[
+          if (_usingOfflineMatches)
+            const ListTile(
+              leading: Icon(Icons.cloud_off),
+              title: Text('Offline archive'),
+              subtitle: Text('Showing bundled PSL match data. Some matches may be unavailable.'),
+            ),
           Text(
             '${matches.length} matches',
             style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),

@@ -51,6 +51,7 @@
 - FR-14 match phase analytics now proportionally scale Powerplay/Middle boundaries to the scheduled overs in Cricsheet metadata for shortened limited-overs formats.
 - FR-13 team profile adds an interactive, filter-aware chart comparing runs scored and conceded over the latest 5, 10 or 20 matches.
 - FR-03 home dashboard adds a team form card with a selectable team and 5/10/20-match W/L/NR results from available recent history.
+- FR-44 player/team/match directory rows now use active theme surfaces, borders and text colors, including light-mode contrast.
 - Phases 1–2. Restored Android in isolation, offline pub get resolved, layout and wicket regressions tested. APK attempt returned No Android SDK.
 - Phases 3–6. Material shell, Inter, launch flow, real Supabase Auth integration, and guest settings added. Android camera and auth callback tests pending.
 - Phases 7–9. Added profile sections, stats, rankings, scorecard chart, saved reports, administrator validation tool and new SQL migration. Remote rollout pending.

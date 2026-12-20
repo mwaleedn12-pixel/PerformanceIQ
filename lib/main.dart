@@ -1399,6 +1399,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Widget _matchDataRow(MatchRecord match) {
+    final colors = Theme.of(context).colorScheme;
     final teams = match.teams.length >= 2
         ? '${match.teams[0]}  ·  ${match.teams[1]}'
         : match.teams.join();
@@ -1415,17 +1416,13 @@ class _AuthScreenState extends State<AuthScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: const Color(0xFF131C30),
+          color: colors.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFF263956)),
+          border: Border.all(color: colors.outlineVariant),
         ),
         child: Row(
           children: [
-            const Icon(
-              Icons.sports_cricket_rounded,
-              color: Color(0xFF00D4FF),
-              size: 18,
-            ),
+            Icon(Icons.sports_cricket_rounded, color: colors.primary, size: 18),
             const SizedBox(width: 11),
             Expanded(
               child: Column(
@@ -1433,7 +1430,8 @@ class _AuthScreenState extends State<AuthScreen> {
                 children: [
                   Text(
                     teams,
-                    style: const TextStyle(
+                    style: TextStyle(
+                      color: colors.onSurface,
                       fontWeight: FontWeight.w700,
                       fontSize: 13,
                     ),
@@ -1443,8 +1441,8 @@ class _AuthScreenState extends State<AuthScreen> {
                     contextLine,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFF94A3B8),
+                    style: TextStyle(
+                      color: colors.onSurfaceVariant,
                       fontSize: 10,
                     ),
                   ),
@@ -1455,14 +1453,14 @@ class _AuthScreenState extends State<AuthScreen> {
               Flexible(
                 child: Text(
                   '${match.winner} won',
-                  style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 9),
+                  style: TextStyle(color: colors.onSurfaceVariant, fontSize: 9),
                 ),
               ),
             const SizedBox(width: 4),
-            const Icon(
+            Icon(
               Icons.chevron_right_rounded,
               size: 16,
-              color: Color(0xFF94A3B8),
+              color: colors.onSurfaceVariant,
             ),
           ],
         ),
@@ -2422,48 +2420,48 @@ class _AuthScreenState extends State<AuthScreen> {
     ),
   );
 
-  Widget _historyTeamCard(String team) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(13),
-      onTap: () => _openTeamProfile(team),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-        decoration: BoxDecoration(
-          color: const Color(0xFF131C30),
-          borderRadius: BorderRadius.circular(13),
-          border: Border.all(color: const Color(0xFF263956)),
-        ),
-        child: Row(
-          children: [
-            const Icon(
-              Icons.shield_outlined,
-              size: 17,
-              color: Color(0xFF00D4FF),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                team,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
+  Widget _historyTeamCard(String team) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(13),
+        onTap: () => _openTeamProfile(team),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: colors.outlineVariant),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.shield_outlined, size: 17, color: colors.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  team,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
-            ),
-            const Icon(
-              Icons.chevron_right_rounded,
-              size: 16,
-              color: Color(0xFF94A3B8),
-            ),
-          ],
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 16,
+                color: colors.onSurfaceVariant,
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _teamDirectory() {
     final query = _playerSearchController.text.trim();
+    final colors = Theme.of(context).colorScheme;
     final teams = _availableTeams
         .where((team) => _matchesSearchQuery(query, [team]))
         .toList();
@@ -2488,10 +2486,7 @@ class _AuthScreenState extends State<AuthScreen> {
             IconButton(
               tooltip: 'Compare teams',
               onPressed: _openTeamComparison,
-              icon: const Icon(
-                Icons.compare_arrows_rounded,
-                color: Color(0xFF00D4FF),
-              ),
+              icon: Icon(Icons.compare_arrows_rounded, color: colors.primary),
             ),
             if (_remotePlayers != null) const _SourceBadge(),
           ],
@@ -2559,9 +2554,9 @@ class _AuthScreenState extends State<AuthScreen> {
                 child: Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF131C30),
+                    color: colors.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(15),
-                    border: Border.all(color: const Color(0xFF263956)),
+                    border: Border.all(color: colors.outlineVariant),
                   ),
                   child: Row(
                     children: [
@@ -2569,12 +2564,12 @@ class _AuthScreenState extends State<AuthScreen> {
                         width: 42,
                         height: 42,
                         decoration: BoxDecoration(
-                          color: const Color(0xFF103550),
+                          color: colors.primaryContainer,
                           borderRadius: BorderRadius.circular(13),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.shield_outlined,
-                          color: Color(0xFF00D4FF),
+                          color: colors.onPrimaryContainer,
                         ),
                       ),
                       const SizedBox(width: 12),

@@ -44,6 +44,7 @@
 - FR-14 match details now render a cumulative score worm by over alongside the existing runs-per-over bars.
 - FR-44 runs-per-over chart bars and labels now use the active theme palette for light/dark contrast.
 - FR-43 shared archive HTTP wrapper now falls back to the local bundle after configured remote network/server failures.
+- FR-17 team comparison now overlays both teams on a normalized five-axis radar for win rate, runs scored/conceded, and wickets taken/lost.
 - Phases 1–2. Restored Android in isolation, offline pub get resolved, layout and wicket regressions tested. APK attempt returned No Android SDK.
 - Phases 3–6. Material shell, Inter, launch flow, real Supabase Auth integration, and guest settings added. Android camera and auth callback tests pending.
 - Phases 7–9. Added profile sections, stats, rankings, scorecard chart, saved reports, administrator validation tool and new SQL migration. Remote rollout pending.

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'features/lab.dart';
 import 'package:flutter/material.dart';
 
@@ -201,6 +203,8 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
               _filters(formats, seasons, tournaments),
               const SizedBox(height: 14),
               _summaryCard(format, season, tournament, a, b),
+              const SizedBox(height: 13),
+              _TeamCompareRadar(first: a, second: b),
               const SizedBox(height: 13),
               _metricRow(
                 'Win rate',
@@ -853,6 +857,169 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
       ),
     ),
   );
+}
+
+class _TeamCompareRadar extends StatelessWidget {
+  const _TeamCompareRadar({required this.first, required this.second});
+  final TeamAnalytics first, second;
+
+  List<double> values(TeamAnalytics team) {
+    final matchCount = team.wins + team.losses;
+    final winRate = matchCount == 0 ? 0.0 : team.wins * 100 / matchCount;
+    final averageScored = double.tryParse(team.averageScored) ?? 0;
+    final averageConceded = double.tryParse(team.averageConceded) ?? 0;
+    final wicketsTakenPerMatch = team.matches == 0
+        ? 0.0
+        : team.wicketsTaken / team.matches;
+    final wicketsLostPerMatch = team.matches == 0
+        ? 0.0
+        : team.wicketsLost / team.matches;
+    return [
+      (winRate / 100).clamp(0.0, 1.0).toDouble(),
+      (averageScored / 200).clamp(0.0, 1.0).toDouble(),
+      (wicketsTakenPerMatch / 2).clamp(0.0, 1.0).toDouble(),
+      (1 - averageConceded / 200).clamp(0.0, 1.0).toDouble(),
+      (1 - wicketsLostPerMatch / 10).clamp(0.0, 1.0).toDouble(),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Normalised team profile',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(height: 5),
+          SizedBox(
+            height: 205,
+            child: CustomPaint(
+              painter: _TeamRadarPainter(
+                values(first),
+                values(second),
+                Theme.of(context).colorScheme.primary,
+                Theme.of(context).colorScheme.tertiary,
+                Theme.of(context).colorScheme.outlineVariant,
+                Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+              child: const SizedBox.expand(),
+            ),
+          ),
+          Text(
+            'Scale caps: win rate 100%, average runs 200, wickets/match 2; lower runs conceded and wickets lost score higher.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _TeamRadarPainter extends CustomPainter {
+  _TeamRadarPainter(
+    this.first,
+    this.second,
+    this.firstColor,
+    this.secondColor,
+    this.grid,
+    this.label,
+  );
+  final List<double> first, second;
+  final Color firstColor, secondColor, grid, label;
+  static const axes = [
+    'Win rate',
+    'Runs scored',
+    'Wickets',
+    'Runs conceded',
+    'Wickets lost',
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.height * .33;
+    Offset point(int index, double value) {
+      final angle = -math.pi / 2 + 2 * math.pi * index / axes.length;
+      return center + Offset(math.cos(angle), math.sin(angle)) * radius * value;
+    }
+
+    final gridPaint = Paint()
+      ..color = grid
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    for (final scale in [.33, .66, 1.0]) {
+      final path = Path();
+      for (var i = 0; i < axes.length; i++) {
+        final angle = -math.pi / 2 + 2 * math.pi * i / axes.length;
+        final p =
+            center + Offset(math.cos(angle), math.sin(angle)) * radius * scale;
+        if (i == 0) {
+          path.moveTo(p.dx, p.dy);
+        } else {
+          path.lineTo(p.dx, p.dy);
+        }
+      }
+      path.close();
+      canvas.drawPath(path, gridPaint);
+    }
+    for (var i = 0; i < axes.length; i++) {
+      final edge = point(i, 1);
+      canvas.drawLine(center, edge, gridPaint);
+      final angle = -math.pi / 2 + 2 * math.pi * i / axes.length;
+      final at =
+          center + Offset(math.cos(angle), math.sin(angle)) * (radius + 19);
+      final text = TextPainter(
+        text: TextSpan(
+          text: axes[i],
+          style: TextStyle(color: label, fontSize: 8),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: 74);
+      text.paint(
+        canvas,
+        Offset(at.dx - text.width / 2, at.dy - text.height / 2),
+      );
+    }
+    void draw(List<double> values, Color color) {
+      final path = Path();
+      for (var i = 0; i < values.length; i++) {
+        final p = point(i, values[i]);
+        if (i == 0) {
+          path.moveTo(p.dx, p.dy);
+        } else {
+          path.lineTo(p.dx, p.dy);
+        }
+      }
+      path.close();
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = color.withValues(alpha: .14)
+          ..style = PaintingStyle.fill,
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+    }
+
+    draw(first, firstColor);
+    draw(second, secondColor);
+  }
+
+  @override
+  bool shouldRepaint(covariant _TeamRadarPainter old) =>
+      old.first != first ||
+      old.second != second ||
+      old.firstColor != firstColor ||
+      old.secondColor != secondColor;
 }
 
 class _TeamPickerSheet extends StatefulWidget {

@@ -5,16 +5,20 @@ import 'package:http/http.dart' as http;
 final _cache = <Uri, (DateTime, http.Response)>{};
 final _pending = <Uri, Future<http.Response>>{};
 void invalidate() => _cache.clear();
-Future<http.Response> get(Uri uri, {Map<String, String>? headers}) {
+Future<http.Response> get(Uri uri, {Map<String, String>? headers}) async {
   if (!SupabaseConfig.isConfigured) return offline(uri);
   final hit = _cache[uri];
   if (hit != null && DateTime.now().difference(hit.$1).inMinutes < 5) {
     return Future.value(hit.$2);
   }
-  return _pending.putIfAbsent(
-    uri,
-    () => _fetch(uri, headers).whenComplete(() => _pending.remove(uri)),
-  );
+  try {
+    return await _pending.putIfAbsent(
+      uri,
+      () => _fetch(uri, headers).whenComplete(() => _pending.remove(uri)),
+    );
+  } catch (_) {
+    return offline(uri);
+  }
 }
 
 Future<http.Response> _fetch(Uri uri, Map<String, String>? headers) async {

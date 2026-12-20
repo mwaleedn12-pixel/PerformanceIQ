@@ -50,7 +50,7 @@ A = test/app_test.dart, R = test/archive_test.dart, P = test/preview_test.dart, 
 | FR-40 Notifications | Implemented in-app | main | P settings | Local, remote match metadata | Followed-team alerts show unread count, mark-read state and empty state; background push is not configured |
 | FR-41 Admin Data Management | Partially implemented | features/curator, migrations | None | Supabase curator | Curator can edit player role, country, batting style and bowling style; broader match/data management remains |
 | FR-42 Data Source and Freshness | Partially implemented | main, models/match_record, features/curator, migrations | None | Supabase coverage view | Home now shows the latest imported timestamp with coverage metadata in curator; other remote screens still need freshness labels |
-| FR-43 Error and Empty States | Partially implemented | main, match_detail_screen, features/showcase, core/archive | A P | Local | Match directory and scorecard now fall back to bundled PSL data with offline indicators; broad remote failover and fault verification remain |
+| FR-43 Error and Empty States | Partially implemented | main, match_detail_screen, core/archive | A P | Local | Shared archive requests now fall back to bundled PSL data when remote requests throw; visible offline indicators remain screen-specific and fault verification remains |
 | FR-44 Settings | Partially implemented | main, core/design, core/account, analytics screens | P | Local, profiles | Core chart bars, comparison cards/pickers, batter/bowler, player/team profiles, pressure and match details now use theme-aware surfaces; remaining fixed-color widgets need review |
 
 ## Android packaging evidence (2026-12-19)

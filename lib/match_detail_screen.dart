@@ -367,6 +367,9 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
     }
     final batting = <String, _BattingLine>{};
     final bowling = <String, _BowlingLine>{};
+    final partnerships = <_Partnership>[];
+    String? currentBatter, currentPartner;
+    var standRuns = 0, standBalls = 0;
     var total = 0;
     var wickets = 0;
     var legalBalls = 0;
@@ -376,6 +379,13 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
         ball['extras'] as Map? ?? const {},
       );
       final batter = ball['batter'] as String? ?? 'Unknown';
+      final nonStriker = ball['non_striker'] as String? ?? 'Unknown';
+      if (currentBatter == null || currentPartner == null) {
+        currentBatter = batter;
+        currentPartner = nonStriker;
+        standRuns = 0;
+        standBalls = 0;
+      }
       final bowler = ball['bowler'] as String? ?? 'Unknown';
       final batterRuns = _int(runs['batter']);
       final extraRuns = extras.values.fold<int>(
@@ -389,6 +399,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
           _int(extras['legbyes']) -
           _int(extras['penalty']);
       total += _int(runs['total']);
+      standRuns += _int(runs['total']);
       final bat = batting.putIfAbsent(batter, _BattingLine.new);
       bat.runs += batterRuns;
       if (!extras.containsKey('wides')) {
@@ -402,6 +413,9 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
       }
       if (!extras.containsKey('wides') && !extras.containsKey('noballs')) {
         legalBalls++;
+      }
+      if (!extras.containsKey('wides') && !extras.containsKey('noballs')) {
+        standBalls++;
       }
       final bowl = bowling.putIfAbsent(bowler, _BowlingLine.new);
       bowl.runs += conceded;
@@ -428,6 +442,18 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
           bowl.wickets++;
         }
       }
+      if ((ball['wickets'] as List<dynamic>? ?? const []).isNotEmpty) {
+        partnerships.add(
+          _Partnership(currentBatter, currentPartner, standRuns, standBalls),
+        );
+        currentBatter = null;
+        currentPartner = null;
+      }
+    }
+    if (currentBatter != null && currentPartner != null) {
+      partnerships.add(
+        _Partnership(currentBatter, currentPartner, standRuns, standBalls),
+      );
     }
     final runRate = legalBalls == 0
         ? '0.00'
@@ -493,6 +519,16 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
               '${entry.value.runs}    ${entry.value.balls}    ${entry.value.fours}    ${entry.value.sixes}',
             ),
           ),
+          if (partnerships.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _tableHeader('PARTNERSHIPS', 'RUNS   BALLS'),
+            for (var i = 0; i < partnerships.length; i++)
+              _scoreRow(
+                '${i + 1}. ${partnerships[i].batter} & ${partnerships[i].partner}',
+                null,
+                '${partnerships[i].runs}      ${partnerships[i].balls}',
+              ),
+          ],
           const SizedBox(height: 12),
           _tableHeader('BOWLING', 'O       R      W'),
           ...bowling.entries.map(
@@ -904,6 +940,12 @@ class _BattingLine {
   int fours = 0;
   int sixes = 0;
   String? dismissal;
+}
+
+class _Partnership {
+  const _Partnership(this.batter, this.partner, this.runs, this.balls);
+  final String batter, partner;
+  final int runs, balls;
 }
 
 class _BowlingLine {

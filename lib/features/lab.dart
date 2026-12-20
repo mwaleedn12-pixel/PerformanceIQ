@@ -844,8 +844,11 @@ class _AnalystState extends State<Analyst> {
     var answer =
         'Local • Ask for the highest runs, wickets, strike rate or consistency, or lowest economy.';
     try {
-      final personal = await playerAnswer(question);
-      if (personal != null) {
+      final team = await teamAnswer(question);
+      final personal = team == null ? await playerAnswer(question) : null;
+      if (team != null) {
+        answer = team;
+      } else if (personal != null) {
         answer = personal;
       } else if (metric != null) {
         final list = await ranking(metric);

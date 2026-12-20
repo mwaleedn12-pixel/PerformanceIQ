@@ -141,6 +141,32 @@ Future<String?> playerAnswer(String query) async {
   return lines.join('\n');
 }
 
+Future<String?> teamAnswer(String query) async {
+  final store = await league();
+  final q = query.toLowerCase();
+  final games = store['matches'] as List;
+  final names = games
+      .expand((game) => game['teams'] as List)
+      .toSet()
+      .cast<String>()
+      .where((name) => q.contains(name.toLowerCase()))
+      .toList();
+  if (names.isEmpty) return null;
+  final records = table(games);
+  final lines = <String>['Local • bundled PSL 2016–2026 • Cricsheet'];
+  for (final name in names.take(2)) {
+    final row = records.where((record) => record['team'] == name).firstOrNull;
+    if (row == null) {
+      lines.add('$name • no decisive match records in the bundled archive.');
+    } else {
+      lines.add(
+        '$name • ${row["wins"]} wins from ${row["games"]} decisive matches (${row["rate"].toStringAsFixed(1)}% win rate).',
+      );
+    }
+  }
+  return lines.join('\n');
+}
+
 class Scouting extends StatefulWidget {
   const Scouting({super.key});
   @override

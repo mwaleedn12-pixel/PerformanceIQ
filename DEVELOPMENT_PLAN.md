@@ -30,6 +30,7 @@
 - FR-35 report dialog now supports an optional authenticated AI summary through the quota-limited analyst function.
 - FR-42 home recent matches now show the source import timestamp returned with match metadata.
 - FR-44 player/team comparison and batter/bowler matchup screens now use theme-aware scaffold, app bar and picker surfaces.
+- FR-36 local analyst can now answer bundled PSL team win-record questions in addition to player and leaderboard queries.
 - Phases 1–2. Restored Android in isolation, offline pub get resolved, layout and wicket regressions tested. APK attempt returned No Android SDK.
 - Phases 3–6. Material shell, Inter, launch flow, real Supabase Auth integration, and guest settings added. Android camera and auth callback tests pending.
 - Phases 7–9. Added profile sections, stats, rankings, scorecard chart, saved reports, administrator validation tool and new SQL migration. Remote rollout pending.

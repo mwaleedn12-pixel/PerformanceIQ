@@ -93,6 +93,7 @@ if __name__=="__main__":
     parser.add_argument("--id",default="match_id")
     parser.add_argument("--data",default="full_data")
     parser.add_argument("--upload",action="store_true")
+    parser.add_argument("--error-report",type=Path,help="Write rejected-row details to this CSV file")
     args=parser.parse_args()
     if args.file is None:
         from tkinter.filedialog import askopenfilename
@@ -105,6 +106,15 @@ if __name__=="__main__":
         with zipfile.ZipFile(target,"w",zipfile.ZIP_DEFLATED) as z:
             errors=validate(rows(args.file,args.id,args.data),z)
             print(len(z.namelist()),"valid matches,",len(errors),"errors")
+        if args.error_report is not None:
+            args.error_report.parent.mkdir(parents=True, exist_ok=True)
+            with args.error_report.open("w", encoding="utf-8-sig", newline="") as report:
+                writer = csv.writer(report)
+                writer.writerow(["row", "error"])
+                for message in errors:
+                    row, _, detail = message.partition(": ")
+                    writer.writerow([row.removeprefix("Row "), detail or message])
+            print("Validation report:", args.error_report)
         if errors:
             sys.exit("\n".join(errors))
         if args.upload:

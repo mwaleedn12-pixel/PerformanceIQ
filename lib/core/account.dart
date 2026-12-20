@@ -56,14 +56,21 @@ class Account {
     if (!loaded || db?.auth.currentUser?.id != id) {
       throw StateError('Session changed');
     }
-    final saved = await db!.rpc('save_profile_report', params: {
-      'p_old_title': oldTitle,
-      'p_title': title,
-      'p_content': content,
-      'p_delete': delete,
-    });
+    final saved = await db!.rpc(
+      'save_profile_report',
+      params: {
+        'p_old_title': oldTitle,
+        'p_title': title,
+        'p_content': content,
+        'p_delete': delete,
+      },
+    );
     if (saved != true) return false;
-    final row = await db!.from('profiles').select('settings').eq('user_id', id!).single();
+    final row = await db!
+        .from('profiles')
+        .select('settings')
+        .eq('user_id', id!)
+        .single();
     data = Map<String, dynamic>.from(row['settings']);
     return true;
   }

@@ -329,10 +329,18 @@ class _AuthScreenState extends State<AuthScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Clear saved activity?'),
-        content: const Text('This removes saved reports, analyst chat history and read alert markers from this profile.'),
+        content: const Text(
+          'This removes saved reports, analyst chat history and read alert markers from this profile.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Clear activity')),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Clear activity'),
+          ),
         ],
       ),
     );
@@ -670,7 +678,8 @@ class _AuthScreenState extends State<AuthScreen> {
         setState(() {
           _directoryMatches = bundled;
           _usingOfflineMatches = true;
-          _matchLoadError = 'Remote match directory unavailable. Showing bundled PSL archive.';
+          _matchLoadError =
+              'Remote match directory unavailable. Showing bundled PSL archive.';
           _loadingMatches = false;
         });
       } catch (_) {
@@ -2519,7 +2528,9 @@ class _AuthScreenState extends State<AuthScreen> {
             const ListTile(
               leading: Icon(Icons.cloud_off),
               title: Text('Offline archive'),
-              subtitle: Text('Showing bundled PSL match data. Some matches may be unavailable.'),
+              subtitle: Text(
+                'Showing bundled PSL match data. Some matches may be unavailable.',
+              ),
             ),
           Text(
             '${matches.length} matches',
@@ -2876,7 +2887,11 @@ class _AuthScreenState extends State<AuthScreen> {
             (await SharedPreferences.getInstance()).setBool('day', v);
           },
         ),
-        action('Clear saved activity', Icons.delete_outline, _clearSavedActivity),
+        action(
+          'Clear saved activity',
+          Icons.delete_outline,
+          _clearSavedActivity,
+        ),
         if (!ready)
           action('Retry profile sync', Icons.refresh, enter)
         else
@@ -2909,29 +2924,34 @@ class _AuthScreenState extends State<AuthScreen> {
       MaterialPageRoute<void>(
         builder: (_) => StatefulBuilder(
           builder: (_, refresh) => Scaffold(
-          appBar: AppBar(title: const Text('My watchlist')),
-          body: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              const Text('Follow players and teams to keep them close at hand.'),
-              const SizedBox(height: 16),
-              _favoriteGroup(
-                'PLAYERS',
-                Icons.person_outline_rounded,
-                _favoritePlayers,
-                {..._favoritePlayers, ..._directoryPlayers.take(12).map((p) => p.name)}.toList(),
-                onChanged: () => refresh(() {}),
-              ),
-              const Divider(height: 28),
-              _favoriteGroup(
-                'TEAMS',
-                Icons.shield_outlined,
-                _favoriteTeams,
-                {..._favoriteTeams, ..._availableTeams}.toList(),
-                onChanged: () => refresh(() {}),
-              ),
-            ],
-          ),
+            appBar: AppBar(title: const Text('My watchlist')),
+            body: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                const Text(
+                  'Follow players and teams to keep them close at hand.',
+                ),
+                const SizedBox(height: 16),
+                _favoriteGroup(
+                  'PLAYERS',
+                  Icons.person_outline_rounded,
+                  _favoritePlayers,
+                  {
+                    ..._favoritePlayers,
+                    ..._directoryPlayers.take(12).map((p) => p.name),
+                  }.toList(),
+                  onChanged: () => refresh(() {}),
+                ),
+                const Divider(height: 28),
+                _favoriteGroup(
+                  'TEAMS',
+                  Icons.shield_outlined,
+                  _favoriteTeams,
+                  {..._favoriteTeams, ..._availableTeams}.toList(),
+                  onChanged: () => refresh(() {}),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -2965,9 +2985,9 @@ class _AuthScreenState extends State<AuthScreen> {
     String title,
     IconData icon,
     Set<String> favorites,
-    List<String> suggestions,
-    {VoidCallback? onChanged},
-  ) => Column(
+    List<String> suggestions, {
+    VoidCallback? onChanged,
+  }) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Row(

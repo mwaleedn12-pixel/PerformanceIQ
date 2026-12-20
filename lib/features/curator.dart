@@ -41,23 +41,36 @@ class _CuratorState extends State<Curator> {
             }
             if (!s.hasData) return const LinearProgressIndicator();
             final values = Map<String, dynamic>.from(s.data!);
-            final imported = DateTime.tryParse(values['last_import']?.toString() ?? '');
-            final latest = DateTime.tryParse(values['latest_match']?.toString() ?? '');
+            final imported = DateTime.tryParse(
+              values['last_import']?.toString() ?? '',
+            );
+            final latest = DateTime.tryParse(
+              values['latest_match']?.toString() ?? '',
+            );
             return Column(
               children: [
                 ListTile(
                   leading: const Icon(Icons.sync),
                   title: const Text('Last data import'),
-                  subtitle: Text(imported == null
-                      ? 'Unavailable'
-                      : '${imported.toUtc().toIso8601String().replaceFirst('T', ' ').split('.').first} UTC'),
+                  subtitle: Text(
+                    imported == null
+                        ? 'Unavailable'
+                        : '${imported.toUtc().toIso8601String().replaceFirst('T', ' ').split('.').first} UTC',
+                  ),
                 ),
                 ListTile(
                   leading: const Icon(Icons.event),
                   title: const Text('Latest match date'),
-                  subtitle: Text(latest?.toIso8601String().split('T').first ?? 'Unavailable'),
+                  subtitle: Text(
+                    latest?.toIso8601String().split('T').first ?? 'Unavailable',
+                  ),
                 ),
-                for (final key in ['matches', 'players', 'ranked_matches', 'missing_roles'])
+                for (final key in [
+                  'matches',
+                  'players',
+                  'ranked_matches',
+                  'missing_roles',
+                ])
                   ListTile(
                     title: Text(key.replaceAll('_', ' ')),
                     subtitle: Text(values[key]?.toString() ?? 'Unavailable'),
@@ -115,10 +128,18 @@ class _CuratorState extends State<Curator> {
                 await db!
                     .from('cricket_players')
                     .update({
-                      'role': role.text.trim().isEmpty ? null : role.text.trim(),
-                      'country': country.text.trim().isEmpty ? null : country.text.trim(),
-                      'batting_style': battingStyle.text.trim().isEmpty ? null : battingStyle.text.trim(),
-                      'bowling_style': bowlingStyle.text.trim().isEmpty ? null : bowlingStyle.text.trim(),
+                      'role': role.text.trim().isEmpty
+                          ? null
+                          : role.text.trim(),
+                      'country': country.text.trim().isEmpty
+                          ? null
+                          : country.text.trim(),
+                      'batting_style': battingStyle.text.trim().isEmpty
+                          ? null
+                          : battingStyle.text.trim(),
+                      'bowling_style': bowlingStyle.text.trim().isEmpty
+                          ? null
+                          : bowlingStyle.text.trim(),
                     })
                     .eq('player_id', p.playerId!)
                     .select('player_id')

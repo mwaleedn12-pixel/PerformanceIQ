@@ -562,7 +562,9 @@ String report(Map data) {
   );
   for (final inn in data['innings'] ?? []) {
     final bat = <String, int>{}, bowl = <String, int>{};
-    final faced = <String, int>{}, conceded = <String, int>{}, legal = <String, int>{};
+    final faced = <String, int>{},
+        conceded = <String, int>{},
+        legal = <String, int>{};
     int total = 0, best = -1, overNo = 0;
     int wickets = 0, boundaries = 0;
     final phases = [0, 0, 0];
@@ -583,12 +585,22 @@ String report(Map data) {
         }
         if (runs['batter'] == 4 || runs['batter'] == 6) boundaries++;
         final bowler = b['bowler'] as String;
-        conceded.update(bowler, (v) => v + (runs['total'] as int), ifAbsent: () => runs['total'] as int);
+        conceded.update(
+          bowler,
+          (v) => v + (runs['total'] as int),
+          ifAbsent: () => runs['total'] as int,
+        );
         if (!extras.containsKey('wides') && !extras.containsKey('noballs')) {
           legal.update(bowler, (v) => v + 1, ifAbsent: () => 1);
         }
         for (final w in b['wickets'] ?? []) {
-          if (!['retired hurt', 'absent hurt', 'retired not out'].contains(w['kind'])) wickets++;
+          if (![
+            'retired hurt',
+            'absent hurt',
+            'retired not out',
+          ].contains(w['kind'])) {
+            wickets++;
+          }
           if ([
             'bowled',
             'lbw',
@@ -711,7 +723,11 @@ Future<void> showReport(
                 if (!saved) {
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('That title is already used. Choose a unique title.')),
+                      const SnackBar(
+                        content: Text(
+                          'That title is already used. Choose a unique title.',
+                        ),
+                      ),
                     );
                   }
                   return;

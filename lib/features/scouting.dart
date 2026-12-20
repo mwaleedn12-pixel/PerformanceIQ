@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../core/account.dart';
 import '../core/local.dart';
 import '../models/player_record.dart';
 import 'showcase.dart';
@@ -21,6 +22,7 @@ double distance(RowData a, RowData b, {bool bowling = false}) {
     final left = a[key], right = b[key];
     if (left is num && right is num) deltas.add((left - right) / scale);
   }
+
   add('strike_rate', 50);
   add('average', 20);
   add('consistency', 30);
@@ -30,7 +32,9 @@ double distance(RowData a, RowData b, {bool bowling = false}) {
     final bWickets = 6 * b['wickets'] / b['legal'];
     deltas.add((aWickets - bWickets) / 1.5);
   }
-  return sqrt(deltas.map((d) => d * d).reduce((sum, d) => sum + d) / deltas.length);
+  return sqrt(
+    deltas.map((d) => d * d).reduce((sum, d) => sum + d) / deltas.length,
+  );
 }
 
 List<RowData> table(List games) {
@@ -59,20 +63,34 @@ List<RowData> table(List games) {
 
 List<RowData> phaseWeaknesses(List games, String target) {
   final totals = <String, RowData>{};
-  for (final game in games.where((g) => (g['teams'] as List).contains(target))) {
-    final raw = jsonDecode(
-      utf8.decode(gzip.decode(base64Decode(game['blob'] as String))),
-    ) as Map<String, dynamic>;
+  for (final game in games.where(
+    (g) => (g['teams'] as List).contains(target),
+  )) {
+    final raw =
+        jsonDecode(
+              utf8.decode(gzip.decode(base64Decode(game['blob'] as String))),
+            )
+            as Map<String, dynamic>;
     for (final innings in raw['innings'] as List? ?? const []) {
       if (innings['super_over'] == true || innings['team'] == target) continue;
       for (final over in innings['overs'] as List? ?? const []) {
         final number = over['over'] as int;
-        final phase = number < 6 ? 'Powerplay' : number < 15 ? 'Middle' : 'Death';
+        final phase = number < 6
+            ? 'Powerplay'
+            : number < 15
+            ? 'Middle'
+            : 'Death';
         final key = '${innings["team"]}|$phase';
-        final row = totals.putIfAbsent(key, () => {
-          'team': innings['team'], 'phase': phase, 'runs': 0, 'balls': 0,
-          'matches': <int>{},
-        });
+        final row = totals.putIfAbsent(
+          key,
+          () => {
+            'team': innings['team'],
+            'phase': phase,
+            'runs': 0,
+            'balls': 0,
+            'matches': <int>{},
+          },
+        );
         (row['matches'] as Set<int>).add(game['match_id'] as int);
         for (final ball in over['deliveries'] as List) {
           final extras = ball['extras'] as Map? ?? const {};
@@ -84,11 +102,17 @@ List<RowData> phaseWeaknesses(List games, String target) {
       }
     }
   }
-  return totals.values.where((r) => r['balls'] >= 18 && (r['matches'] as Set).length >= 3).map((r) => {
-    ...r,
-    'innings': (r['matches'] as Set).length,
-    'rate': (r['runs'] as int) * 6 / (r['balls'] as int),
-  }).toList()..sort((a, b) => b['rate'].compareTo(a['rate']));
+  return totals.values
+      .where((r) => r['balls'] >= 18 && (r['matches'] as Set).length >= 3)
+      .map(
+        (r) => {
+          ...r,
+          'innings': (r['matches'] as Set).length,
+          'rate': (r['runs'] as int) * 6 / (r['balls'] as int),
+        },
+      )
+      .toList()
+    ..sort((a, b) => b['rate'].compareTo(a['rate']));
 }
 
 Future<String?> playerAnswer(String query) async {
@@ -160,6 +184,7 @@ class _ScoutingState extends State<Scouting> {
       }
     }
   }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('PSL scouting lab')),
@@ -195,7 +220,13 @@ class _ScoutingState extends State<Scouting> {
           orElse: () => pool.first,
         );
         final near = pool.where((p) => p != focus).toList()
-          ..sort((a, b) => distance(a, focus, bowling: includeBowling).compareTo(distance(b, focus, bowling: includeBowling)));
+          ..sort(
+            (a, b) => distance(
+              a,
+              focus,
+              bowling: includeBowling,
+            ).compareTo(distance(b, focus, bowling: includeBowling)),
+          );
         final games = store['matches'] as List;
         final teams = table(games);
         final target = team ?? teams.first['team'] as String;
@@ -247,12 +278,18 @@ class _ScoutingState extends State<Scouting> {
                 subtitle: Text('${t["wins"]} wins from ${t["games"]} meetings'),
               ),
             const SizedBox(height: 8),
-            const Text('Phase scoring conceded • opponents batting against this team'),
-            const Text('Highest opponent run rates, minimum 3 matches and 18 legal balls.'),
+            const Text(
+              'Phase scoring conceded • opponents batting against this team',
+            ),
+            const Text(
+              'Highest opponent run rates, minimum 3 matches and 18 legal balls.',
+            ),
             for (final weakness in weaknesses.take(5))
               ListTile(
                 title: Text('${weakness["team"]} • ${weakness["phase"]}'),
-                subtitle: Text('${weakness["runs"]} runs in ${weakness["balls"]} legal balls • ${weakness["innings"]} matches'),
+                subtitle: Text(
+                  '${weakness["runs"]} runs in ${weakness["balls"]} legal balls • ${weakness["innings"]} matches',
+                ),
                 trailing: Text('${weakness["rate"].toStringAsFixed(1)} RR'),
               ),
             const Divider(),
@@ -273,9 +310,15 @@ class _ScoutingState extends State<Scouting> {
               value: benchmarkCohort,
               isExpanded: true,
               items: const ['All players', 'Batters', 'Bowlers', 'All-rounders']
-                  .map((value) => DropdownMenuItem(value: value, child: Text('Benchmark cohort: $value')))
+                  .map(
+                    (value) => DropdownMenuItem(
+                      value: value,
+                      child: Text('Benchmark cohort: $value'),
+                    ),
+                  )
                   .toList(),
-              onChanged: (value) => setState(() => benchmarkCohort = value ?? 'All players'),
+              onChanged: (value) =>
+                  setState(() => benchmarkCohort = value ?? 'All players'),
             ),
             for (final k in ['average', 'strike_rate', 'consistency'])
               if (focus[k] is num && cohort.any((row) => row[k] is num))
@@ -284,18 +327,24 @@ class _ScoutingState extends State<Scouting> {
                   subtitle: LinearProgressIndicator(
                     value: tiedPercentile(cohort, k, focus[k] as num) / 100,
                   ),
-                  trailing: Text('${tiedPercentile(cohort, k, focus[k] as num).round()}%'),
+                  trailing: Text(
+                    '${tiedPercentile(cohort, k, focus[k] as num).round()}%',
+                  ),
                 )
               else
                 ListTile(
                   title: Text(k.replaceAll('_', ' ')),
-                  subtitle: const Text('Insufficient player data for this cohort.'),
+                  subtitle: const Text(
+                    'Insufficient player data for this cohort.',
+                  ),
                 ),
             const Text(
               'Percent of qualifying players at or below this value. Closest profiles by scaled Euclidean distance:',
             ),
             SwitchListTile(
-              title: const Text('Include bowling profile when both have 100+ legal balls'),
+              title: const Text(
+                'Include bowling profile when both have 100+ legal balls',
+              ),
               value: includeBowling,
               onChanged: (value) => setState(() => includeBowling = value),
             ),
@@ -303,7 +352,13 @@ class _ScoutingState extends State<Scouting> {
               ListTile(
                 leading: PlayerAvatar(profiles[r['player_id']]!),
                 title: Text(r['name']),
-                trailing: Text(distance(r, focus, bowling: includeBowling).toStringAsFixed(2)),
+                trailing: Text(
+                  distance(
+                    r,
+                    focus,
+                    bowling: includeBowling,
+                  ).toStringAsFixed(2),
+                ),
               ),
             const Divider(),
             Text(
@@ -316,11 +371,12 @@ class _ScoutingState extends State<Scouting> {
             Text(
               'Role coverage: ${roles.values.where((r) => r == "Wicketkeeper").length} wicketkeeper, ${roles.values.where((r) => r == "Bowler").length} bowler, ${roles.values.where((r) => r == "All-rounder").length} all-rounder assigned.',
             ),
-            if (selected.length == 11 &&
-                !roles.values.contains('Wicketkeeper'))
+            if (selected.length == 11 && !roles.values.contains('Wicketkeeper'))
               const ListTile(
                 leading: Icon(Icons.warning_amber),
-                title: Text('Assign at least one wicketkeeper role to complete the XI.'),
+                title: Text(
+                  'Assign at least one wicketkeeper role to complete the XI.',
+                ),
               ),
             Wrap(
               children: [
@@ -353,12 +409,26 @@ class _ScoutingState extends State<Scouting> {
                             ),
                             DropdownButtonFormField<String>(
                               initialValue: roles[r['player_id']],
-                              decoration: const InputDecoration(labelText: 'Squad role'),
+                              decoration: const InputDecoration(
+                                labelText: 'Squad role',
+                              ),
                               items: const [
-                                DropdownMenuItem(value: 'Wicketkeeper', child: Text('Wicketkeeper')),
-                                DropdownMenuItem(value: 'Batter', child: Text('Batter')),
-                                DropdownMenuItem(value: 'All-rounder', child: Text('All-rounder')),
-                                DropdownMenuItem(value: 'Bowler', child: Text('Bowler')),
+                                DropdownMenuItem(
+                                  value: 'Wicketkeeper',
+                                  child: Text('Wicketkeeper'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Batter',
+                                  child: Text('Batter'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'All-rounder',
+                                  child: Text('All-rounder'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Bowler',
+                                  child: Text('Bowler'),
+                                ),
                               ],
                               onChanged: (role) {
                                 setState(() {
@@ -398,7 +468,10 @@ class _ScoutingState extends State<Scouting> {
                       roles.remove(r['player_id']);
                     } else if (selected.length < 11) {
                       selected.add(r['player_id']);
-                      roles.putIfAbsent(r['player_id'] as String, () => 'Batter');
+                      roles.putIfAbsent(
+                        r['player_id'] as String,
+                        () => 'Batter',
+                      );
                     }
                   });
                   _saveXI();

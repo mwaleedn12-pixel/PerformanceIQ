@@ -4,7 +4,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'core/archive.dart' as http;
-import 'core/local.dart' show offline as localOffline;
+import 'core/local.dart' as local;
 
 import 'core/supabase_config.dart';
 import 'models/match_record.dart';
@@ -95,16 +95,22 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
       });
     } catch (error) {
       try {
-        final fallback = await localOffline(Uri.parse(
-          '${SupabaseConfig.url}/rest/v1/cricket_matches',
-        ).replace(queryParameters: {
-          'select': 'full_data',
-          'match_id': 'eq.${widget.match.matchId}',
-          'limit': '1',
-        }));
-        if (fallback.statusCode != 200) throw StateError('Bundled archive unavailable');
+        final fallback = await local.offline(
+          Uri.parse('${SupabaseConfig.url}/rest/v1/cricket_matches').replace(
+            queryParameters: {
+              'select': 'full_data',
+              'match_id': 'eq.${widget.match.matchId}',
+              'limit': '1',
+            },
+          ),
+        );
+        if (fallback.statusCode != 200) {
+          throw StateError('Bundled archive unavailable');
+        }
         final rows = jsonDecode(fallback.body) as List<dynamic>;
-        if (rows.isEmpty) throw StateError('Match is not in the bundled archive');
+        if (rows.isEmpty) {
+          throw StateError('Match is not in the bundled archive');
+        }
         if (!mounted) return;
         setState(() {
           _data = Map<String, dynamic>.from(rows.first['full_data'] as Map);

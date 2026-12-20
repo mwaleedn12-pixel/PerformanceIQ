@@ -18,7 +18,7 @@ A = test/app_test.dart, R = test/archive_test.dart, P = test/preview_test.dart, 
 | FR-08 Fielding Analytics | Partially implemented | player_profile_screen | A | Local | Extend run-out and substitute fixtures |
 | FR-09 Recent Form | Partially implemented | player_profile_screen | P | Local | Custom windows and interactive rate trends |
 | FR-10 Consistency Index | Implemented but unverified | player_profile_screen, tools/bundle.py | P screen | Local | Hand-calculated variance tests, unify sample rules |
-| FR-11 Player Performance DNA | Partially implemented | player_profile_screen | P screen | Local | Add normalized radar chart |
+| FR-11 Player Performance DNA | Implemented with normalized profile chart | player_profile_screen | P screen | Local | Adds five-axis normalized radar for batting average, strike rate, boundary share, bowling economy and fielding; absent data leaves axes empty |
 | FR-12 Team Directory and Profile | Partially implemented | team_profile_screen, main | R | Local | Team emblems and historical roster enrichment |
 | FR-13 Team Analytics | Partially implemented | team_profile_screen | R | Local | Venue splits, interactive trends |
 | FR-14 Match Directory and Match Details | Partially implemented | match_detail_screen, features/charts | P | Local | Partnerships, worm and shortened-game validation |

@@ -782,6 +782,24 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
         : ((stats.fours * 4 + stats.sixes * 6) / stats.runs)
               .clamp(0.0, 1.0)
               .toDouble();
+    final radarValues = <double?>[
+      stats.dismissals == 0
+          ? null
+          : (stats.runs / stats.dismissals / 50).clamp(0.0, 1.0),
+      stats.ballsFaced == 0
+          ? null
+          : (stats.runs * 100 / stats.ballsFaced / 200).clamp(0.0, 1.0),
+      boundaryShare,
+      stats.bowlingBalls == 0
+          ? null
+          : (1 - stats.runsConceded * 6 / stats.bowlingBalls / 15).clamp(
+              0.0,
+              1.0,
+            ),
+      stats.matches == 0
+          ? null
+          : (stats.fieldingInvolvements / stats.matches / 1.5).clamp(0.0, 1.0),
+    ];
     final strengths = <_DnaSignal>[];
     final areasToWatch = <_DnaSignal>[];
     void addSignal(String label, double? change) {
@@ -835,6 +853,15 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
           const Text(
             'Stat tendencies from this format',
             style: TextStyle(color: _muted, fontSize: 10),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 210,
+            child: Center(child: _PerformanceRadar(values: radarValues)),
+          ),
+          const Text(
+            'Normalised scales: average 50, strike rate 200, boundary share 100%, economy 15, fielding involvements 1.5 per match. Missing data leaves an axis empty.',
+            style: TextStyle(color: _muted, fontSize: 9),
           ),
           const SizedBox(height: 14),
           _dnaFactor(
@@ -1533,6 +1560,120 @@ class _ConsistencyIndex {
   final int sampleSize;
 
   double get scoreFraction => score / 100;
+}
+
+class _PerformanceRadar extends StatelessWidget {
+  const _PerformanceRadar({required this.values});
+  final List<double?> values;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: const Size(280, 210),
+    painter: _PerformanceRadarPainter(
+      values,
+      Theme.of(context).colorScheme.primary,
+      Theme.of(context).colorScheme.outlineVariant,
+      Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+  );
+}
+
+class _PerformanceRadarPainter extends CustomPainter {
+  _PerformanceRadarPainter(this.values, this.accent, this.grid, this.label);
+  final List<double?> values;
+  final Color accent, grid, label;
+  static const names = [
+    'Average',
+    'Strike',
+    'Boundaries',
+    'Economy',
+    'Fielding',
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = math.min(size.width * .32, size.height * .36);
+    Offset point(int index, double scale) {
+      final angle = -math.pi / 2 + 2 * math.pi * index / values.length;
+      return center + Offset(math.cos(angle), math.sin(angle)) * radius * scale;
+    }
+
+    final gridPaint = Paint()
+      ..color = grid
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    for (final scale in [.33, .66, 1.0]) {
+      final ring = Path();
+      for (var i = 0; i < values.length; i++) {
+        final p = point(i, scale);
+        if (i == 0) {
+          ring.moveTo(p.dx, p.dy);
+        } else {
+          ring.lineTo(p.dx, p.dy);
+        }
+      }
+      ring.close();
+      canvas.drawPath(ring, gridPaint);
+    }
+    for (var i = 0; i < values.length; i++) {
+      final p = point(i, 1);
+      canvas.drawLine(center, p, gridPaint);
+      final angle = -math.pi / 2 + 2 * math.pi * i / values.length;
+      final labelPoint =
+          center + Offset(math.cos(angle), math.sin(angle)) * (radius + 19);
+      final painter = TextPainter(
+        text: TextSpan(
+          text: names[i],
+          style: TextStyle(color: label, fontSize: 9),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: 74);
+      painter.paint(
+        canvas,
+        Offset(
+          labelPoint.dx - painter.width / 2,
+          labelPoint.dy - painter.height / 2,
+        ),
+      );
+    }
+    final profile = Path();
+    var count = 0;
+    for (var i = 0; i < values.length; i++) {
+      final value = values[i];
+      if (value == null) continue;
+      final p = point(i, value.clamp(0.0, 1.0));
+      if (count == 0) {
+        profile.moveTo(p.dx, p.dy);
+      } else {
+        profile.lineTo(p.dx, p.dy);
+      }
+      count++;
+    }
+    if (count >= 3) {
+      profile.close();
+      canvas.drawPath(
+        profile,
+        Paint()
+          ..color = accent.withValues(alpha: .18)
+          ..style = PaintingStyle.fill,
+      );
+      canvas.drawPath(
+        profile,
+        Paint()
+          ..color = accent
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PerformanceRadarPainter old) =>
+      old.values != values ||
+      old.accent != accent ||
+      old.grid != grid ||
+      old.label != label;
 }
 
 class _DnaSignal {

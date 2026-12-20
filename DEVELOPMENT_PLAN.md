@@ -34,6 +34,7 @@
 - FR-44 player/team profiles, pressure analytics and match details now use theme-aware scaffold/app bar backgrounds alongside the comparison screens.
 - FR-44 player profile, team profile and match detail statistic cards now use theme surfaces for light-mode contrast.
 - FR-44 pressure and batter/bowler matchup cards, filters and pickers now use theme surfaces instead of fixed dark fills.
+- FR-11 player DNA now includes a normalized five-axis radar with missing data represented as empty axes.
 - Phases 1–2. Restored Android in isolation, offline pub get resolved, layout and wicket regressions tested. APK attempt returned No Android SDK.
 - Phases 3–6. Material shell, Inter, launch flow, real Supabase Auth integration, and guest settings added. Android camera and auth callback tests pending.
 - Phases 7–9. Added profile sections, stats, rankings, scorecard chart, saved reports, administrator validation tool and new SQL migration. Remote rollout pending.

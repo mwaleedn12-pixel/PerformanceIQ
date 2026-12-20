@@ -549,6 +549,11 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
     int inningsIndex,
     List<String> matchTeams,
   ) {
+    final phasePowerplayEnd = _scaledPhaseBoundary(
+      _powerplayEnd,
+      isMiddle: false,
+    );
+    final phaseMiddleEnd = _scaledPhaseBoundary(_middleEnd, isMiddle: true);
     final team =
         innings['team'] as String? ??
         (inningsIndex < matchTeams.length
@@ -560,9 +565,9 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
     for (var index = 0; index < overs.length; index++) {
       final over = overs[index];
       final overNumber = ((over['over'] as num?)?.toInt() ?? index) + 1;
-      final phaseIndex = overNumber <= _powerplayEnd
+      final phaseIndex = overNumber <= phasePowerplayEnd
           ? 0
-          : overNumber <= _middleEnd
+          : overNumber <= phaseMiddleEnd
           ? 1
           : 2;
       final phase = phases[phaseIndex];
@@ -621,9 +626,9 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
         ? const ['Opening', 'Middle', 'Closing']
         : const ['Powerplay', 'Middle', 'Death'];
     final labels = [
-      'Overs 1–$_powerplayEnd',
-      'Overs ${_powerplayEnd + 1}–$_middleEnd',
-      'Overs ${_middleEnd + 1}+ ',
+      'Overs 1–$phasePowerplayEnd',
+      'Overs ${phasePowerplayEnd + 1}–$phaseMiddleEnd',
+      'Overs ${phaseMiddleEnd + 1}+ ',
     ];
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 13, 14, 14),
@@ -752,6 +757,27 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
         ],
       ),
     );
+  }
+
+  int _scaledPhaseBoundary(int boundary, {required bool isMiddle}) {
+    final info = _data?['info'];
+    final scheduledOvers = info is Map
+        ? (info['overs'] as num?)?.toInt()
+        : null;
+    final format = widget.match.matchType?.toUpperCase() ?? 'T20';
+    final standardOvers = format.contains('ODI')
+        ? 50
+        : format.contains('T10')
+        ? 10
+        : format.contains('TEST')
+        ? 90
+        : 20;
+    if (scheduledOvers == null || scheduledOvers <= 0) return boundary;
+    final scaled = (boundary * scheduledOvers / standardOvers).round();
+    if (scheduledOvers == 1) return 1;
+    return isMiddle
+        ? scaled.clamp(2, scheduledOvers)
+        : scaled.clamp(1, scheduledOvers - 1);
   }
 
   Widget _phaseMetric(String label, String value) => RichText(

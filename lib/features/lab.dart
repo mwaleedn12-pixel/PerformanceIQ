@@ -653,97 +653,147 @@ Future<void> showReport(
   String? key,
 }) async {
   final owner = account;
+  String? aiSummary;
+  var aiLoading = false;
   final title = TextEditingController(
     text: key ?? 'Analysis ${DateTime.now().millisecondsSinceEpoch}',
   );
   await showDialog<void>(
     context: context,
-    builder: (c) => AlertDialog(
-      title: TextField(
-        controller: title,
-        decoration: const InputDecoration(labelText: 'Report title'),
-      ),
-      content: SingleChildScrollView(child: SelectableText(content)),
-      actions: [
-        TextButton(
-          onPressed: () => Clipboard.setData(ClipboardData(text: content)),
-          child: const Text('Copy'),
+    builder: (c) => StatefulBuilder(
+      builder: (c, refresh) => AlertDialog(
+        title: TextField(
+          controller: title,
+          decoration: const InputDecoration(labelText: 'Report title'),
         ),
-        for (final method in ['Share', 'PDF'])
-          TextButton(
-            onPressed: () async {
-              try {
-                await const MethodChannel(
-                  'iq/reports',
-                ).invokeMethod(method, content);
-              } catch (_) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Sharing requires Android. You can copy this report.',
-                      ),
-                    ),
-                  );
-                }
-              }
-            },
-            child: Text(method),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (aiSummary != null) ...[
+                const Text('AI summary'),
+                Text(aiSummary!),
+                const Divider(),
+              ],
+              SelectableText(content),
+            ],
           ),
-        for (final a in [if (key != null) 'Delete', 'Save'])
+        ),
+        actions: [
+          if (owner.id != null && const bool.fromEnvironment('AI_ENABLED'))
+            TextButton(
+              onPressed: aiLoading
+                  ? null
+                  : () async {
+                      refresh(() => aiLoading = true);
+                      try {
+                        final result = await db!.functions.invoke(
+                          'analyst',
+                          body: {'report': content},
+                        );
+                        if (result.data['answer'] is! String) {
+                          throw StateError('No summary');
+                        }
+                        refresh(
+                          () => aiSummary = result.data['answer'] as String,
+                        );
+                      } catch (_) {
+                        if (c.mounted) {
+                          ScaffoldMessenger.of(c).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'AI report summary is unavailable.',
+                              ),
+                            ),
+                          );
+                        }
+                      } finally {
+                        if (c.mounted) refresh(() => aiLoading = false);
+                      }
+                    },
+              child: Text(aiLoading ? 'Summarizing…' : 'AI summary'),
+            ),
           TextButton(
-            onPressed: () async {
-              if (title.text.trim().isEmpty || owner != account) return;
-              if (a == 'Delete') {
-                final ok = await showDialog<bool>(
-                  context: c,
-                  builder: (dialog) => AlertDialog(
-                    title: const Text('Delete saved report?'),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(dialog, false),
-                        child: const Text('Cancel'),
-                      ),
-                      FilledButton(
-                        onPressed: () => Navigator.pop(dialog, true),
-                        child: const Text('Delete report'),
-                      ),
-                    ],
-                  ),
-                );
-                if (ok != true || owner != account) return;
-              }
-              try {
-                final saved = await owner.saveReport(
-                  oldTitle: key,
-                  title: title.text.trim(),
-                  content: content,
-                  delete: a == 'Delete',
-                );
-                if (!saved) {
+            onPressed: () => Clipboard.setData(ClipboardData(text: content)),
+            child: const Text('Copy'),
+          ),
+          for (final method in ['Share', 'PDF'])
+            TextButton(
+              onPressed: () async {
+                try {
+                  await const MethodChannel(
+                    'iq/reports',
+                  ).invokeMethod(method, content);
+                } catch (_) {
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text(
-                          'That title is already used. Choose a unique title.',
+                          'Sharing requires Android. You can copy this report.',
                         ),
                       ),
                     );
                   }
-                  return;
                 }
-                if (c.mounted) Navigator.pop(c);
-              } catch (_) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Could not save report.')),
+              },
+              child: Text(method),
+            ),
+          for (final a in [if (key != null) 'Delete', 'Save'])
+            TextButton(
+              onPressed: () async {
+                if (title.text.trim().isEmpty || owner != account) return;
+                if (a == 'Delete') {
+                  final ok = await showDialog<bool>(
+                    context: c,
+                    builder: (dialog) => AlertDialog(
+                      title: const Text('Delete saved report?'),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(dialog, false),
+                          child: const Text('Cancel'),
+                        ),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(dialog, true),
+                          child: const Text('Delete report'),
+                        ),
+                      ],
+                    ),
                   );
+                  if (ok != true || owner != account) return;
                 }
-              }
-            },
-            child: Text(a),
-          ),
-      ],
+                try {
+                  final saved = await owner.saveReport(
+                    oldTitle: key,
+                    title: title.text.trim(),
+                    content: content,
+                    delete: a == 'Delete',
+                  );
+                  if (!saved) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'That title is already used. Choose a unique title.',
+                          ),
+                        ),
+                      );
+                    }
+                    return;
+                  }
+                  if (c.mounted) Navigator.pop(c);
+                } catch (_) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Could not save report.')),
+                    );
+                  }
+                }
+              },
+              child: Text(a),
+            ),
+        ],
+      ),
     ),
   );
 }

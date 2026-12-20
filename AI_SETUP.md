@@ -8,4 +8,6 @@ Review supabase/functions/analyst/index.ts. Deploy the function named analyst to
 
 Apply `supabase/migrations/202612210001_analyst_daily_quota.sql` before deploying the updated function. It limits each signed-in user to 20 provider requests per UTC date; usage is checked atomically in Postgres.
 
+With the same deployment and `AI_ENABLED=true`, signed-in users can request a grounded summary of a generated match report. Report text is limited to 12,000 characters by the function and consumes the same daily per-user quota.
+
 Add `--dart-define=AI_ENABLED=true` to the Supabase launch command and sign in. A successful response displays an AI summary with source rows. Provider or network failure leaves local facts visible. Verify number fidelity against the table. Provider output may be inaccurate. No external AI provider was invoked or verified during this build.

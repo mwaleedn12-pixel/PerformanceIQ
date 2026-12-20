@@ -27,6 +27,7 @@
 - FR-39 profile now opens a dedicated watchlist screen for managing followed players and teams.
 - FR-27 prediction training now learns shrunk venue/opponent residual adjustments from earlier data only, exposes supported contexts as what-if selectors, and records held-out context MAE.
 - FR-43 match scorecards now fall back to the bundled archive after remote failures and label offline data.
+- FR-35 report dialog now supports an optional authenticated AI summary through the quota-limited analyst function.
 - Phases 1–2. Restored Android in isolation, offline pub get resolved, layout and wicket regressions tested. APK attempt returned No Android SDK.
 - Phases 3–6. Material shell, Inter, launch flow, real Supabase Auth integration, and guest settings added. Android camera and auth callback tests pending.
 - Phases 7–9. Added profile sections, stats, rankings, scorecard chart, saved reports, administrator validation tool and new SQL migration. Remote rollout pending.

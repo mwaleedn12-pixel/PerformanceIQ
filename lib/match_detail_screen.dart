@@ -134,7 +134,10 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
     final teams = match.teams;
     final innings = (_data?['innings'] as List<dynamic>?) ?? const [];
     return Scaffold(
-      appBar: AppBar(title: const Text('Match details')),
+      appBar: AppBar(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        title: const Text('Match details'),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),

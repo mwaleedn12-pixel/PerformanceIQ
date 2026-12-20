@@ -219,7 +219,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      backgroundColor: const Color(0xFF080D1A),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       title: const Text('Team profile', style: TextStyle(fontSize: 15)),
     ),
     body: SafeArea(

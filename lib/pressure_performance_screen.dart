@@ -104,7 +104,7 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      backgroundColor: const Color(0xFF080D1A),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       title: const Text('Pressure performance', style: TextStyle(fontSize: 15)),
       actions: [
         IconButton(

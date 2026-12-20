@@ -1,6 +1,7 @@
 import 'features/lab.dart';
 import 'features/showcase.dart';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'core/archive.dart' as http;
@@ -231,6 +232,8 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
                 ],
               ),
               const SizedBox(height: 17),
+              _PlayerCompareRadar(first: a, second: b),
+              const SizedBox(height: 13),
               _sampleContext(rows, a, b, format),
               const SizedBox(height: 13),
               _metricRow(
@@ -827,6 +830,165 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
       ],
     ),
   );
+}
+
+class _PlayerCompareRadar extends StatelessWidget {
+  const _PlayerCompareRadar({required this.first, required this.second});
+  final _Totals first, second;
+
+  List<double> _values(_Totals p) => [
+    (p.matches == 0 ? 0 : p.runs / p.matches / 60).clamp(0.0, 1.0).toDouble(),
+    (p.average / 50).clamp(0.0, 1.0).toDouble(),
+    (p.strikeRateValue / 200).clamp(0.0, 1.0).toDouble(),
+    (p.matches == 0 ? 0 : p.wickets / p.matches / 2).clamp(0.0, 1.0).toDouble(),
+    (p.bowlingBalls == 0 ? 0 : 1 - p.economyValue / 15)
+        .clamp(0.0, 1.0)
+        .toDouble(),
+    (p.matches == 0
+            ? 0
+            : (p.catches + p.runOuts + p.stumpings) / p.matches / 1.5)
+        .clamp(0.0, 1.0)
+        .toDouble(),
+  ];
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Normalised player profile',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 220,
+            child: CustomPaint(
+              painter: _CompareRadarPainter(
+                _values(first),
+                _values(second),
+                Theme.of(context).colorScheme.primary,
+                Theme.of(context).colorScheme.tertiary,
+                Theme.of(context).colorScheme.outlineVariant,
+                Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+              child: const SizedBox.expand(),
+            ),
+          ),
+          Text(
+            'Scale caps: runs/match 60, average 50, strike rate 200, wickets/match 2, economy 15 (lower is better), fielding involvements/match 1.5.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _CompareRadarPainter extends CustomPainter {
+  _CompareRadarPainter(
+    this.first,
+    this.second,
+    this.firstColor,
+    this.secondColor,
+    this.grid,
+    this.label,
+  );
+  final List<double> first, second;
+  final Color firstColor, secondColor, grid, label;
+  static const names = [
+    'Runs/match',
+    'Average',
+    'Strike rate',
+    'Wickets/match',
+    'Economy',
+    'Fielding',
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.height * .34;
+    Offset point(int i, double value) {
+      final angle = -math.pi / 2 + 2 * math.pi * i / names.length;
+      return center + Offset(math.cos(angle), math.sin(angle)) * radius * value;
+    }
+
+    final gridPaint = Paint()
+      ..color = grid
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    for (final scale in [.33, .66, 1.0]) {
+      final ring = Path();
+      for (var i = 0; i < names.length; i++) {
+        final angle = -math.pi / 2 + 2 * math.pi * i / names.length;
+        final p =
+            center + Offset(math.cos(angle), math.sin(angle)) * radius * scale;
+        if (i == 0) {
+          ring.moveTo(p.dx, p.dy);
+        } else {
+          ring.lineTo(p.dx, p.dy);
+        }
+      }
+      ring.close();
+      canvas.drawPath(ring, gridPaint);
+    }
+    for (var i = 0; i < names.length; i++) {
+      final edge = point(i, 1);
+      canvas.drawLine(center, edge, gridPaint);
+      final angle = -math.pi / 2 + 2 * math.pi * i / names.length;
+      final at =
+          center + Offset(math.cos(angle), math.sin(angle)) * (radius + 20);
+      final painter = TextPainter(
+        text: TextSpan(
+          text: names[i],
+          style: TextStyle(color: label, fontSize: 8),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: 68);
+      painter.paint(
+        canvas,
+        Offset(at.dx - painter.width / 2, at.dy - painter.height / 2),
+      );
+    }
+    void draw(List<double> values, Color color) {
+      final path = Path();
+      for (var i = 0; i < values.length; i++) {
+        final p = point(i, values[i]);
+        if (i == 0) {
+          path.moveTo(p.dx, p.dy);
+        } else {
+          path.lineTo(p.dx, p.dy);
+        }
+      }
+      path.close();
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = color.withValues(alpha: .14)
+          ..style = PaintingStyle.fill,
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+    }
+
+    draw(first, firstColor);
+    draw(second, secondColor);
+  }
+
+  @override
+  bool shouldRepaint(covariant _CompareRadarPainter old) =>
+      old.first != first ||
+      old.second != second ||
+      old.firstColor != firstColor ||
+      old.secondColor != secondColor;
 }
 
 class _Totals {

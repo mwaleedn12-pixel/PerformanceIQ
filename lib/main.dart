@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'core/account.dart';
 import 'core/design.dart';
+import 'core/team_mark.dart';
 import 'features/showcase.dart';
 import 'features/lab.dart';
 import 'features/scouting.dart';
@@ -2436,7 +2437,7 @@ class _AuthScreenState extends State<AuthScreen> {
           ),
           child: Row(
             children: [
-              Icon(Icons.shield_outlined, size: 17, color: colors.primary),
+              TeamMark(team, size: 34),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -2560,18 +2561,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   ),
                   child: Row(
                     children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: colors.primaryContainer,
-                          borderRadius: BorderRadius.circular(13),
-                        ),
-                        child: Icon(
-                          Icons.shield_outlined,
-                          color: colors.onPrimaryContainer,
-                        ),
-                      ),
+                      TeamMark(team, size: 42),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(

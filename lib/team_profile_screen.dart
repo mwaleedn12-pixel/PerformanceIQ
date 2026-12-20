@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'core/archive.dart' as http;
+import 'core/team_mark.dart';
 
 import 'core/supabase_config.dart';
 import 'models/player_record.dart';
@@ -520,15 +521,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
     ),
     child: Row(
       children: [
-        Container(
-          width: 54,
-          height: 54,
-          decoration: BoxDecoration(
-            color: const Color(0xFF285177),
-            borderRadius: BorderRadius.circular(17),
-          ),
-          child: const Icon(Icons.shield_rounded, color: _teamLime, size: 28),
-        ),
+        TeamMark(widget.teamName, size: 54),
         const SizedBox(width: 14),
         Expanded(
           child: Column(

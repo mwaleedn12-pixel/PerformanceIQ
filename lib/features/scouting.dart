@@ -74,6 +74,7 @@ class _ScoutingState extends State<Scouting> {
   String? id, team;
   String query = '';
   final selected = <String>{};
+  final roles = <String, String>{};
   late final data = league();
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -192,13 +193,62 @@ class _ScoutingState extends State<Scouting> {
             Text(
               'Historical coverage: ${xi.where((p) => p["balls"] >= 100).length} faced 100+ balls, ${xi.where((p) => p["legal"] >= 100).length} bowled 100+ balls. These groups may overlap.',
             ),
+            Text(
+              'Role coverage: ${roles.values.where((r) => r == "Wicketkeeper").length} wicketkeeper, ${roles.values.where((r) => r == "Bowler").length} bowler, ${roles.values.where((r) => r == "All-rounder").length} all-rounder assigned.',
+            ),
+            if (selected.length == 11 &&
+                !roles.values.contains('Wicketkeeper'))
+              const ListTile(
+                leading: Icon(Icons.warning_amber),
+                title: Text('Assign at least one wicketkeeper role to complete the XI.'),
+              ),
             Wrap(
               children: [
                 for (final r in xi)
-                  InputChip(
-                    label: Text(r['name']),
-                    onDeleted: () =>
-                        setState(() => selected.remove(r['player_id'])),
+                  SizedBox(
+                    width: 330,
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            ListTile(
+                              dense: true,
+                              title: Text(r['name']),
+                              subtitle: Text(
+                                'Batting eligible: ${r["balls"] >= 100 ? "yes" : "limited sample"} • Bowling eligible: ${r["legal"] >= 100 ? "yes" : "limited sample"}',
+                              ),
+                              trailing: IconButton(
+                                tooltip: 'Remove from XI',
+                                onPressed: () => setState(() {
+                                  selected.remove(r['player_id']);
+                                  roles.remove(r['player_id']);
+                                }),
+                                icon: const Icon(Icons.close),
+                              ),
+                            ),
+                            DropdownButtonFormField<String>(
+                              initialValue: roles[r['player_id']],
+                              decoration: const InputDecoration(labelText: 'Squad role'),
+                              items: const [
+                                DropdownMenuItem(value: 'Wicketkeeper', child: Text('Wicketkeeper')),
+                                DropdownMenuItem(value: 'Batter', child: Text('Batter')),
+                                DropdownMenuItem(value: 'All-rounder', child: Text('All-rounder')),
+                                DropdownMenuItem(value: 'Bowler', child: Text('Bowler')),
+                              ],
+                              onChanged: (role) => setState(() {
+                                if (role == null) {
+                                  roles.remove(r['player_id']);
+                                } else {
+                                  roles[r['player_id']] = role;
+                                }
+                              }),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -220,6 +270,7 @@ class _ScoutingState extends State<Scouting> {
                     selected.remove(r['player_id']);
                   } else if (selected.length < 11) {
                     selected.add(r['player_id']);
+                    roles.putIfAbsent(r['player_id'] as String, () => 'Batter');
                   }
                 }),
               ),

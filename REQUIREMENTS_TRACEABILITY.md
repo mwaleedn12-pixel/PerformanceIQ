@@ -35,7 +35,7 @@ A = test/app_test.dart, R = test/archive_test.dart, P = test/preview_test.dart, 
 | FR-25 Performance Predictions | Completed and tested | ml/train_model.py, features/forecast | M P | PSL | Test future seasons, add context features |
 | FR-26 Prediction Explanation | Implemented for current model | features/forecast | P | PSL | Displays recent-form input, its model contribution, and the baseline; venue and opponent are not modeled |
 | FR-27 What-if Simulator | Partially implemented | features/forecast | P screen | PSL | Add opponent and venue inputs after training |
-| FR-28 Team Combination Analyzer | Partially implemented | features/scouting | P screen | PSL | Add roles, eligibility and lineup persistence |
+| FR-28 Team Combination Analyzer | Partially implemented | features/scouting | P screen | PSL | Add roles, batting/bowling sample eligibility indicators, and a wicketkeeper completeness check; lineup persistence remains |
 | FR-29 Opponent Weakness Finder | Partially implemented | features/scouting | P screen | PSL | Add phase-specific weaknesses |
 | FR-30 Player Similarity Finder | Implemented but unverified | features/scouting | P screen | PSL | Test scaled distances and expand metrics |
 | FR-31 Benchmarking | Implemented but unverified | features/scouting | P screen | PSL | Test ties and additional cohorts |

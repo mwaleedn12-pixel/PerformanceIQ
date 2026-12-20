@@ -8,6 +8,7 @@
 ## Implementation checkpoint
 - Pulled Rafay's `rafay-development` branch. Removed the player 3D viewer and GLB assets. FR-23 now includes player/team rankings, format, season, tournament, date-range and minimum-sample filters with a top-three podium. Supabase rollout remains pending.
 - FR-24 now uses normalized module search across players, teams, matches and history, with player suggestions and name/match-count/latest-data sorting.
+- FR-26 now explains the model's recent-form input and baseline. FR-28 squad selection now supports role assignment, historical batting/bowling sample indicators, and a wicketkeeper completeness check.
 - Phases 1–2. Restored Android in isolation, offline pub get resolved, layout and wicket regressions tested. APK attempt returned No Android SDK.
 - Phases 3–6. Material shell, Inter, launch flow, real Supabase Auth integration, and guest settings added. Android camera and auth callback tests pending.
 - Phases 7–9. Added profile sections, stats, rankings, scorecard chart, saved reports, administrator validation tool and new SQL migration. Remote rollout pending.

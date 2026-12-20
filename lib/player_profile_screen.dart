@@ -37,6 +37,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   late Future<Map<String, PlayerFormatStats>> _statsFuture;
   String? _selectedFormat;
   int _formWindow = 5;
+  String _formMetric = 'Runs';
   late bool starred = widget.favorite;
   String section = 'Overview';
 
@@ -639,6 +640,30 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
           const Text(
             'Trend compares the latest half with the earlier half; DNB counts as 0 in the trend.',
             style: TextStyle(color: Color(0xFF94A3B8), fontSize: 9),
+          ),
+          const SizedBox(height: 10),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'Runs', label: Text('Runs')),
+              ButtonSegment(value: 'Wickets', label: Text('Wickets')),
+            ],
+            selected: {_formMetric},
+            onSelectionChanged: (selection) =>
+                setState(() => _formMetric = selection.first),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 130,
+            child: _RecentFormChart(
+              values: recent.reversed
+                  .map(
+                    (match) => _formMetric == 'Runs'
+                        ? match.runs.toDouble()
+                        : match.wickets.toDouble(),
+                  )
+                  .toList(),
+              color: Theme.of(context).colorScheme.primary,
+            ),
           ),
           const SizedBox(height: 13),
           Row(
@@ -1560,6 +1585,90 @@ class _ConsistencyIndex {
   final int sampleSize;
 
   double get scoreFraction => score / 100;
+}
+
+class _RecentFormChart extends StatelessWidget {
+  const _RecentFormChart({required this.values, required this.color});
+  final List<double> values;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _RecentFormPainter(
+      values,
+      color,
+      Theme.of(context).colorScheme.outlineVariant,
+      Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+    child: const SizedBox.expand(),
+  );
+}
+
+class _RecentFormPainter extends CustomPainter {
+  _RecentFormPainter(this.values, this.color, this.grid, this.label);
+  final List<double> values;
+  final Color color, grid, label;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Rect.fromLTRB(18, 8, size.width - 10, size.height - 20);
+    final gridPaint = Paint()
+      ..color = grid
+      ..strokeWidth = 1;
+    for (var i = 0; i < 3; i++) {
+      final y = bounds.top + bounds.height * i / 2;
+      canvas.drawLine(
+        Offset(bounds.left, y),
+        Offset(bounds.right, y),
+        gridPaint,
+      );
+    }
+    if (values.isEmpty) {
+      final empty = TextPainter(
+        text: TextSpan(
+          text: 'No recent innings data',
+          style: TextStyle(color: label, fontSize: 11),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      empty.paint(
+        canvas,
+        Offset(
+          (size.width - empty.width) / 2,
+          (size.height - empty.height) / 2,
+        ),
+      );
+      return;
+    }
+    final maxValue = math.max(1.0, values.reduce(math.max));
+    final points = [
+      for (var i = 0; i < values.length; i++)
+        Offset(
+          values.length == 1
+              ? bounds.center.dx
+              : bounds.left + bounds.width * i / (values.length - 1),
+          bounds.bottom - bounds.height * values[i] / maxValue,
+        ),
+    ];
+    final path = Path()..moveTo(points.first.dx, points.first.dy);
+    for (final point in points.skip(1)) {
+      path.lineTo(point.dx, point.dy);
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5,
+    );
+    for (final point in points) {
+      canvas.drawCircle(point, 3.5, Paint()..color = color);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RecentFormPainter old) =>
+      old.values != values || old.color != color || old.grid != grid;
 }
 
 class _PerformanceRadar extends StatelessWidget {

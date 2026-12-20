@@ -105,7 +105,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
     final selected = await showModalBottomSheet<PlayerRecord>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF0D1526),
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -140,7 +140,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      backgroundColor: const Color(0xFF080D1A),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       title: const Text('Player comparison', style: TextStyle(fontSize: 15)),
     ),
     body: SafeArea(

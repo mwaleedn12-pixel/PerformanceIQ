@@ -98,7 +98,7 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
     final player = await showModalBottomSheet<PlayerRecord>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF0D1526),
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -122,7 +122,7 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      backgroundColor: const Color(0xFF080D1A),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       title: const Text('Batter vs bowler', style: TextStyle(fontSize: 15)),
     ),
     body: SafeArea(
@@ -489,7 +489,9 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
                           color: runs == 4 || runs == 6
                               ? _matchupLime
                               : const Color(0xFF285177),
-                          backgroundColor: const Color(0xFF0D1526),
+                          backgroundColor: Theme.of(
+                            context,
+                          ).colorScheme.surface,
                         ),
                       ),
                       const SizedBox(height: 5),

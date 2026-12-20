@@ -7,13 +7,13 @@ from ml.train_model import train
 
 class Pipeline(unittest.TestCase):
     def test_chronology(self):
-        rows=[(f'2026-01-{i:02}',i,'a','T20',i) for i in range(1,26)]
+        rows=[(f'2026-01-{i:02}',i,'a','T20',i,None,None) for i in range(1,26)]
         model=train(rows)
         self.assertEqual(model['split'],'2026-01-22')
         self.assertAlmostEqual(model['mae'],0)
         self.assertGreater(model['baseline_mae'],model['mae'])
         self.assertEqual(model['features']['a|T20'],23)
-        changed=train(rows[:-1]+[('2026-01-25',25,'a','T20',100)])
+        changed=train(rows[:-1]+[('2026-01-25',25,'a','T20',100,None,None)])
         self.assertEqual(changed['slope'],model['slope'])
         self.assertGreater(changed['mae'],0)
 

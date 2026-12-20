@@ -167,7 +167,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
   ) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
     decoration: BoxDecoration(
-      color: const Color(0xFF0D1526),
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
       borderRadius: BorderRadius.circular(11),
       border: Border.all(color: _teamLine),
     ),

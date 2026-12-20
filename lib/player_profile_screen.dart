@@ -13,7 +13,6 @@ import 'models/player_record.dart';
 import 'pressure_performance_screen.dart';
 
 const _lime = Color(0xFF00D4FF);
-const _panel = Color(0xFF131C30);
 const _muted = Color(0xFF94A3B8);
 const _line = Color(0xFF263956);
 
@@ -603,7 +602,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: _panel,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(17),
         border: Border.all(color: _line),
       ),
@@ -989,7 +988,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     width: double.infinity,
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
-      color: const Color(0xFF0D1526),
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
       borderRadius: BorderRadius.circular(13),
       border: Border.all(color: _line),
     ),
@@ -1121,7 +1120,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     child: Container(
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: _panel,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: _line),
       ),
@@ -1151,7 +1150,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   Widget _metricCard(List<_Metric> metrics) => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: _panel,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(16),
       border: Border.all(color: _line),
     ),
@@ -1201,7 +1200,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: _panel,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(15),
         border: Border.all(color: _line),
       ),
@@ -1213,7 +1212,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
               (entry) => Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0D1526),
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(9),
                 ),
                 child: Text(
@@ -1235,7 +1234,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     width: double.infinity,
     padding: const EdgeInsets.all(22),
     decoration: BoxDecoration(
-      color: _panel,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(16),
       border: Border.all(color: _line),
     ),

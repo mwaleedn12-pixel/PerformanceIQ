@@ -29,7 +29,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
   Widget _panel(Widget child) => Container(
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      color: const Color(0xFF131C30),
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(14),
       border: Border.all(color: const Color(0xFF263956)),
     ),
@@ -434,7 +434,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
         : (total * 6 / legalBalls).toStringAsFixed(2);
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFF131C30),
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFF263956)),
       ),
@@ -592,7 +592,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 13, 14, 14),
       decoration: BoxDecoration(
-        color: const Color(0xFF0D1526),
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(15),
         border: Border.all(color: const Color(0xFF263956)),
       ),
@@ -742,7 +742,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, updateDialog) => AlertDialog(
-          backgroundColor: const Color(0xFF131C30),
+          backgroundColor: Theme.of(context).colorScheme.surface,
           title: const Text(
             'Configure innings phases',
             style: TextStyle(fontSize: 17),

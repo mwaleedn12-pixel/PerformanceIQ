@@ -68,7 +68,8 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
       final uri = Uri.parse('${SupabaseConfig.url}/rest/v1/cricket_matches')
           .replace(
             queryParameters: {
-              'select': 'match_id,match_date,match_type,teams,full_data',
+              'select':
+                  'match_id,match_date,match_type,teams,full_data,imported_at',
               'teams': teamFilter,
               'order': 'match_date.desc,match_id.desc',
               if (!SupabaseConfig.isConfigured &&
@@ -97,6 +98,13 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
       offset += 500;
     }
 
+    final importDates = allRows
+        .map((row) => DateTime.tryParse(row['imported_at']?.toString() ?? ''))
+        .whereType<DateTime>()
+        .toList();
+    final latestImport = importDates.isEmpty
+        ? null
+        : importDates.reduce((a, b) => a.isAfter(b) ? a : b).toUtc();
     final byFormat = <String, PlayerFormatStats>{};
     for (final row in allRows) {
       final matchId = row['match_id']?.toString();
@@ -148,6 +156,9 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
               .join(' · '),
         ),
       );
+    }
+    for (final stats in byFormat.values) {
+      stats.latestImportedAt = latestImport;
     }
     return byFormat;
   }
@@ -226,6 +237,14 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                   label: const Text('Predictions'),
                 ),
                 _identityCard(widget.player),
+                if (stats?.latestImportedAt != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Cricsheet data imported ${stats!.latestImportedAt!.toIso8601String().replaceFirst('T', ' ').split('.').first} UTC',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
                 const SizedBox(height: 20),
                 OutlinedButton.icon(
                   onPressed: _openPressurePerformance,
@@ -1315,6 +1334,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
 }
 
 class PlayerFormatStats {
+  DateTime? latestImportedAt;
   final Set<String> matchIds = {};
   final List<PlayerMatchPerformance> recentPerformances = [];
   int ducks = 0, batDots = 0, fourWickets = 0, fiveWickets = 0;

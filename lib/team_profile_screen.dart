@@ -22,7 +22,7 @@ Future<TeamAnalytics> loadTeamAnalytics(String teamName) async {
     final uri = Uri.parse('${SupabaseConfig.url}/rest/v1/cricket_matches').replace(
       queryParameters: {
         'select':
-            'match_id,match_date,match_type,winner,teams,season,event_name,full_data',
+            'match_id,match_date,match_type,winner,teams,season,event_name,full_data,imported_at',
         'teams': 'cs.{$escapedTeam}',
         'order': 'match_date.desc,match_id.desc',
         'limit': '500',
@@ -48,6 +48,12 @@ Future<TeamAnalytics> loadTeamAnalytics(String teamName) async {
 
   final analytics = TeamAnalytics();
   for (final row in rows) {
+    final importedAt = DateTime.tryParse(row['imported_at']?.toString() ?? '');
+    if (importedAt != null &&
+        (analytics.latestImportedAt == null ||
+            importedAt.isAfter(analytics.latestImportedAt!))) {
+      analytics.latestImportedAt = importedAt.toUtc();
+    }
     final fullData = row['full_data'];
     if (fullData is! Map<String, dynamic>) continue;
     final info = fullData['info'];
@@ -367,6 +373,14 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 30),
             children: [
               _heroCard(data),
+              if (data.latestImportedAt != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 7),
+                  child: Text(
+                    'Cricsheet data imported ${data.latestImportedAt!.toIso8601String().replaceFirst('T', ' ').split('.').first} UTC',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
               const SizedBox(height: 16),
               _filterPanel(allData),
               const SizedBox(height: 22),
@@ -746,6 +760,7 @@ class _TeamProfileScreenState extends State<TeamProfileScreen> {
 }
 
 class TeamAnalytics {
+  DateTime? latestImportedAt;
   final Set<String> matchIds = {};
   final Set<String> formats = {};
   final List<TeamMatchSummary> recentMatches = [];
@@ -786,6 +801,7 @@ class TeamAnalytics {
     required DateTimeRange? dateRange,
   }) {
     final result = TeamAnalytics();
+    result.latestImportedAt = latestImportedAt;
     for (final match in recentMatches) {
       if (format != 'All formats' && match.format != format) continue;
       if (season != 'All seasons' && match.season != season) continue;

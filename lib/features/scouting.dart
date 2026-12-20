@@ -1,4 +1,6 @@
 import 'dart:math';
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import '../core/local.dart';
 import '../models/player_record.dart';
@@ -36,6 +38,40 @@ List<RowData> table(List games) {
       )
       .toList()
     ..sort((a, b) => b['rate'].compareTo(a['rate']));
+}
+
+List<RowData> phaseWeaknesses(List games, String target) {
+  final totals = <String, RowData>{};
+  for (final game in games.where((g) => (g['teams'] as List).contains(target))) {
+    final raw = jsonDecode(
+      utf8.decode(gzip.decode(base64Decode(game['blob'] as String))),
+    ) as Map<String, dynamic>;
+    for (final innings in raw['innings'] as List? ?? const []) {
+      if (innings['super_over'] == true || innings['team'] == target) continue;
+      for (final over in innings['overs'] as List? ?? const []) {
+        final number = over['over'] as int;
+        final phase = number < 6 ? 'Powerplay' : number < 15 ? 'Middle' : 'Death';
+        final key = '${innings["team"]}|$phase';
+        final row = totals.putIfAbsent(key, () => {
+          'team': innings['team'], 'phase': phase, 'runs': 0, 'balls': 0,
+          'matches': <int>{},
+        });
+        (row['matches'] as Set<int>).add(game['match_id'] as int);
+        for (final ball in over['deliveries'] as List) {
+          final extras = ball['extras'] as Map? ?? const {};
+          row['runs'] = (row['runs'] as int) + (ball['runs']['total'] as int);
+          if (!extras.containsKey('wides') && !extras.containsKey('noballs')) {
+            row['balls'] = (row['balls'] as int) + 1;
+          }
+        }
+      }
+    }
+  }
+  return totals.values.where((r) => r['balls'] >= 18 && (r['matches'] as Set).length >= 3).map((r) => {
+    ...r,
+    'innings': (r['matches'] as Set).length,
+    'rate': (r['runs'] as int) * 6 / (r['balls'] as int),
+  }).toList()..sort((a, b) => b['rate'].compareTo(a['rate']));
 }
 
 Future<String?> playerAnswer(String query) async {
@@ -108,6 +144,7 @@ class _ScoutingState extends State<Scouting> {
         final against = table(
           games.where((g) => g['teams'].contains(target)).toList(),
         ).where((r) => r['team'] != target && r['games'] >= 5);
+        final weaknesses = phaseWeaknesses(games, target);
         final xi = all.where((p) => selected.contains(p['player_id']));
         final profiles = {
           for (final row in store['players'])
@@ -150,6 +187,15 @@ class _ScoutingState extends State<Scouting> {
               ListTile(
                 title: Text(t['team']),
                 subtitle: Text('${t["wins"]} wins from ${t["games"]} meetings'),
+              ),
+            const SizedBox(height: 8),
+            const Text('Phase scoring conceded • opponents batting against this team'),
+            const Text('Highest opponent run rates, minimum 3 matches and 18 legal balls.'),
+            for (final weakness in weaknesses.take(5))
+              ListTile(
+                title: Text('${weakness["team"]} • ${weakness["phase"]}'),
+                subtitle: Text('${weakness["runs"]} runs in ${weakness["balls"]} legal balls • ${weakness["innings"]} matches'),
+                trailing: Text('${weakness["rate"].toStringAsFixed(1)} RR'),
               ),
             const Divider(),
             const Text('Batting peers • 100+ balls and defined metrics'),

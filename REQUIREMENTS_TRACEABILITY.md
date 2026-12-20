@@ -36,7 +36,7 @@ A = test/app_test.dart, R = test/archive_test.dart, P = test/preview_test.dart, 
 | FR-26 Prediction Explanation | Implemented for current model | features/forecast | P | PSL | Displays recent-form input, its model contribution, and the baseline; venue and opponent are not modeled |
 | FR-27 What-if Simulator | Partially implemented | features/forecast | P screen | PSL | Add opponent and venue inputs after training |
 | FR-28 Team Combination Analyzer | Partially implemented | features/scouting | P screen | PSL | Add roles, batting/bowling sample eligibility indicators, and a wicketkeeper completeness check; lineup persistence remains |
-| FR-29 Opponent Weakness Finder | Partially implemented | features/scouting | P screen | PSL | Add phase-specific weaknesses |
+| FR-29 Opponent Weakness Finder | Implemented with sample limits | features/scouting | P screen | PSL | Shows opponent phase run rates from bundled ball-by-ball data; minimum 3 matches and 18 legal balls per phase |
 | FR-30 Player Similarity Finder | Implemented but unverified | features/scouting | P screen | PSL | Test scaled distances and expand metrics |
 | FR-31 Benchmarking | Implemented but unverified | features/scouting | P screen | PSL | Test ties and additional cohorts |
 | FR-32 CSV and Excel Data Import | Partially implemented | tools/dataset.py | D | Python, openpyxl, service key for uploads | Desktop only, verify end-to-end upload |

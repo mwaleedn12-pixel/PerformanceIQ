@@ -40,12 +40,27 @@ class _CuratorState extends State<Curator> {
               return const Text('Check the data coverage migration.');
             }
             if (!s.hasData) return const LinearProgressIndicator();
+            final values = Map<String, dynamic>.from(s.data!);
+            final imported = DateTime.tryParse(values['last_import']?.toString() ?? '');
+            final latest = DateTime.tryParse(values['latest_match']?.toString() ?? '');
             return Column(
               children: [
-                for (final e in s.data!.entries)
+                ListTile(
+                  leading: const Icon(Icons.sync),
+                  title: const Text('Last data import'),
+                  subtitle: Text(imported == null
+                      ? 'Unavailable'
+                      : '${imported.toUtc().toIso8601String().replaceFirst('T', ' ').split('.').first} UTC'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.event),
+                  title: const Text('Latest match date'),
+                  subtitle: Text(latest?.toIso8601String().split('T').first ?? 'Unavailable'),
+                ),
+                for (final key in ['matches', 'players', 'ranked_matches', 'missing_roles'])
                   ListTile(
-                    title: Text(e.key.replaceAll('_', ' ')),
-                    subtitle: Text(e.value?.toString() ?? 'Unavailable'),
+                    title: Text(key.replaceAll('_', ' ')),
+                    subtitle: Text(values[key]?.toString() ?? 'Unavailable'),
                   ),
               ],
             );

@@ -131,6 +131,35 @@ class _ScoutingState extends State<Scouting> {
   final selected = <String>{};
   final roles = <String, String>{};
   late final data = league();
+
+  @override
+  void initState() {
+    super.initState();
+    for (final entry in (account.data['scouting_xi'] as List? ?? const [])) {
+      if (entry is Map && entry['player_id'] is String) {
+        selected.add(entry['player_id'] as String);
+        if (entry['role'] is String) {
+          roles[entry['player_id'] as String] = entry['role'] as String;
+        }
+      }
+    }
+  }
+
+  Future<void> _saveXI() async {
+    account.data['scouting_xi'] = [
+      for (final playerId in selected)
+        {'player_id': playerId, 'role': roles[playerId] ?? 'Batter'},
+    ];
+    try {
+      await account.save();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not save the selected XI.')),
+        );
+      }
+    }
+  }
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('PSL scouting lab')),
@@ -312,10 +341,13 @@ class _ScoutingState extends State<Scouting> {
                               ),
                               trailing: IconButton(
                                 tooltip: 'Remove from XI',
-                                onPressed: () => setState(() {
-                                  selected.remove(r['player_id']);
-                                  roles.remove(r['player_id']);
-                                }),
+                                onPressed: () {
+                                  setState(() {
+                                    selected.remove(r['player_id']);
+                                    roles.remove(r['player_id']);
+                                  });
+                                  _saveXI();
+                                },
                                 icon: const Icon(Icons.close),
                               ),
                             ),
@@ -328,13 +360,16 @@ class _ScoutingState extends State<Scouting> {
                                 DropdownMenuItem(value: 'All-rounder', child: Text('All-rounder')),
                                 DropdownMenuItem(value: 'Bowler', child: Text('Bowler')),
                               ],
-                              onChanged: (role) => setState(() {
-                                if (role == null) {
-                                  roles.remove(r['player_id']);
-                                } else {
-                                  roles[r['player_id']] = role;
-                                }
-                              }),
+                              onChanged: (role) {
+                                setState(() {
+                                  if (role == null) {
+                                    roles.remove(r['player_id']);
+                                  } else {
+                                    roles[r['player_id']] = role;
+                                  }
+                                });
+                                _saveXI();
+                              },
                             ),
                           ],
                         ),
@@ -356,14 +391,18 @@ class _ScoutingState extends State<Scouting> {
               CheckboxListTile(
                 title: Text(r['name']),
                 value: selected.contains(r['player_id']),
-                onChanged: (v) => setState(() {
-                  if (v == false) {
-                    selected.remove(r['player_id']);
-                  } else if (selected.length < 11) {
-                    selected.add(r['player_id']);
-                    roles.putIfAbsent(r['player_id'] as String, () => 'Batter');
-                  }
-                }),
+                onChanged: (v) {
+                  setState(() {
+                    if (v == false) {
+                      selected.remove(r['player_id']);
+                      roles.remove(r['player_id']);
+                    } else if (selected.length < 11) {
+                      selected.add(r['player_id']);
+                      roles.putIfAbsent(r['player_id'] as String, () => 'Batter');
+                    }
+                  });
+                  _saveXI();
+                },
               ),
           ],
         );

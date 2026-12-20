@@ -35,7 +35,7 @@ A = test/app_test.dart, R = test/archive_test.dart, P = test/preview_test.dart, 
 | FR-25 Performance Predictions | Completed and tested | ml/train_model.py, features/forecast | M P | PSL | Test future seasons, add context features |
 | FR-26 Prediction Explanation | Implemented for current model | features/forecast | P | PSL | Displays recent-form input, its model contribution, and the baseline; venue and opponent are not modeled |
 | FR-27 What-if Simulator | Partially implemented | features/forecast | P screen | PSL | Add opponent and venue inputs after training |
-| FR-28 Team Combination Analyzer | Partially implemented | features/scouting | P screen | PSL | Add roles, batting/bowling sample eligibility indicators, and a wicketkeeper completeness check; lineup persistence remains |
+| FR-28 Team Combination Analyzer | Implemented for local selection | features/scouting, core/account | P screen | PSL, local/profile storage | XI roles persist by player ID and restore on revisit; full tactical constraints and server sync checks remain |
 | FR-29 Opponent Weakness Finder | Implemented with sample limits | features/scouting | P screen | PSL | Shows opponent phase run rates from bundled ball-by-ball data; minimum 3 matches and 18 legal balls per phase |
 | FR-30 Player Similarity Finder | Implemented but unverified | features/scouting | P screen | PSL | Uses scaled batting profile distance and optionally includes economy/wicket rate when both players have 100+ legal balls; numerical fixtures remain |
 | FR-31 Benchmarking | Implemented but unverified | features/scouting | P screen | PSL | Offers all-player, batter, bowler, and all-rounder cohorts with tie-aware mid-rank percentiles; numerical checks remain |

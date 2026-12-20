@@ -38,6 +38,7 @@
 - FR-16 player comparison now includes normalized six-axis overlays for both players under shared format/period filters.
 - FR-44 player and team comparison result cards and dropdown surfaces now adapt to the selected app theme.
 - FR-14 match scorecards now show wicket-ended partnerships and the not-out final stand, including runs and legal balls.
+- FR-16 player comparison now includes filtered final-five-over pressure proxies for batting runs/balls and credited wickets.
 - Phases 1–2. Restored Android in isolation, offline pub get resolved, layout and wicket regressions tested. APK attempt returned No Android SDK.
 - Phases 3–6. Material shell, Inter, launch flow, real Supabase Auth integration, and guest settings added. Android camera and auth callback tests pending.
 - Phases 7–9. Added profile sections, stats, rankings, scorecard chart, saved reports, administrator validation tool and new SQL migration. Remote rollout pending.

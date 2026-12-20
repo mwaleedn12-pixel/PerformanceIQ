@@ -164,6 +164,8 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
           final format = formats.contains(_format) ? _format : 'All formats';
           final a = _collectStats(_first, rows, format, _period);
           final b = _collectStats(_second, rows, format, _period);
+          final pressureA = _latePressure(_first, rows, format, _period);
+          final pressureB = _latePressure(_second, rows, format, _period);
           return ListView(
             padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
             children: [
@@ -233,6 +235,8 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
               ),
               const SizedBox(height: 17),
               _PlayerCompareRadar(first: a, second: b),
+              const SizedBox(height: 13),
+              _pressureComparison(pressureA, pressureB),
               const SizedBox(height: 13),
               _sampleContext(rows, a, b, format),
               const SizedBox(height: 13),
@@ -613,6 +617,119 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
     return totals;
   }
 
+  _LatePressure _latePressure(
+    PlayerRecord player,
+    List<Map<String, dynamic>> rows,
+    String format,
+    String period,
+  ) {
+    final result = _LatePressure();
+    for (final row in rows) {
+      final dataValue = row['full_data'];
+      if (dataValue is! Map) continue;
+      final data = Map<String, dynamic>.from(dataValue);
+      final infoValue = data['info'];
+      if (infoValue is! Map) continue;
+      final info = Map<String, dynamic>.from(infoValue);
+      final matchFormat = _formatForRow(row);
+      if ((format != 'All formats' && matchFormat != format) ||
+          !_isInPeriod(_yearOf(row, info), period) ||
+          !_lineupContains(info['players'], player.name)) {
+        continue;
+      }
+      final innings = data['innings'];
+      if (innings is! List) continue;
+      final cap = matchFormat.toUpperCase().contains('ODI')
+          ? 50
+          : matchFormat.toUpperCase().contains('T10')
+          ? 10
+          : 20;
+      final startOver = (cap - 4).clamp(1, cap);
+      final matchId = row['match_id']?.toString() ?? '';
+      for (var i = 0; i < innings.length; i++) {
+        final inning = innings[i];
+        if (inning is! Map || inning['overs'] is! List) continue;
+        final key = '$matchId:$i';
+        for (final over in inning['overs'] as List) {
+          if (over is! Map || over['deliveries'] is! List) continue;
+          final number = ((over['over'] as num?)?.toInt() ?? 0) + 1;
+          if (number < startOver) continue;
+          for (final ball in over['deliveries'] as List) {
+            if (ball is! Map) continue;
+            final runs = ball['runs'] is Map ? ball['runs'] as Map : const {};
+            final extras = ball['extras'] is Map
+                ? ball['extras'] as Map
+                : const {};
+            final deliveries = ball['wickets'] is List
+                ? ball['wickets'] as List
+                : const [];
+            if (ball['batter'] == player.name) {
+              result.runs += (runs['batter'] as num?)?.toInt() ?? 0;
+              if (!extras.containsKey('wides')) result.balls++;
+              result.innings.add(key);
+            }
+            if (ball['bowler'] == player.name) {
+              for (final wicket in deliveries) {
+                if (wicket is Map &&
+                    const {
+                      'bowled',
+                      'lbw',
+                      'caught',
+                      'caught and bowled',
+                      'stumped',
+                      'hit wicket',
+                    }.contains(wicket['kind'])) {
+                  result.wickets++;
+                  result.innings.add(key);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  Widget _pressureComparison(_LatePressure a, _LatePressure b) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Late-innings pressure comparison',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(height: 5),
+          Text(
+            'Final five overs • runs scored / balls faced / credited wickets',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${_first.name}: ${a.runs} runs from ${a.balls} balls, ${a.wickets} wickets',
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  '${_second.name}: ${b.runs} runs from ${b.balls} balls, ${b.wickets} wickets',
+                ),
+              ),
+            ],
+          ),
+          Text(
+            'Samples: ${a.innings.length} / ${b.innings.length} player-innings. Late-innings proxy only; close-chase conditions are not modelled.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
+    ),
+  );
+
   String _formatForRow(Map<String, dynamic> row) {
     final fullData = row['full_data'];
     final info = fullData is Map ? fullData['info'] : null;
@@ -989,6 +1106,11 @@ class _CompareRadarPainter extends CustomPainter {
       old.second != second ||
       old.firstColor != firstColor ||
       old.secondColor != secondColor;
+}
+
+class _LatePressure {
+  int runs = 0, balls = 0, wickets = 0;
+  final Set<String> innings = {};
 }
 
 class _Totals {

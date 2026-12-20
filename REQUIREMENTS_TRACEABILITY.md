@@ -23,7 +23,7 @@ A = test/app_test.dart, R = test/archive_test.dart, P = test/preview_test.dart, 
 | FR-13 Team Analytics | Partially implemented | team_profile_screen | R | Local | Venue splits, interactive trends |
 | FR-14 Match Directory and Match Details | Partially implemented | match_detail_screen, features/charts | P | Local | Innings scorecards now include batter-pair partnerships and ball counts; worm charts and shortened-game validation remain |
 | FR-15 Historical Statistics | Partially implemented | main, models/match_record | P search | Local | Remote lineup search and pagination |
-| FR-16 Player Comparison | Partially implemented | player_comparison_screen | P | Local | Adds normalized six-axis career profile radar; comparative pressure view remains |
+| FR-16 Player Comparison | Implemented with pressure proxy | player_comparison_screen | P | Local | Normalized six-axis radar and format/period-filtered final-five-over batting/bowling outputs; close-chase-specific pressure remains unmodelled |
 | FR-17 Team Comparison | Partially implemented | team_comparison_screen | P | Local | Historical comparison charts |
 | FR-18 Head-to-Head | Implemented but unverified | team_comparison_screen | R P | Local | Validate filtered head-to-head totals |
 | FR-19 Batter vs Bowler Matchup | Implemented but unverified | batter_bowler_matchup_screen | P | Local | Add scoring edge-case assertions |

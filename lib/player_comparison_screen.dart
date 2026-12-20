@@ -13,7 +13,7 @@ import 'player_profile_screen.dart' show PlayerFormatStats;
 
 const _compareLime = Color(0xFF00D4FF);
 const _compareBlue = Color(0xFF65C9D5);
-const _comparePanel = Color(0xFF131C30);
+
 const _compareMuted = Color(0xFF94A3B8);
 
 class PlayerComparisonScreen extends StatefulWidget {
@@ -333,7 +333,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
       height: 112,
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: _comparePanel,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(15),
         border: Border.all(
           color: first ? const Color(0xFF285177) : const Color(0xFF315259),
@@ -377,14 +377,14 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
   ) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10),
     decoration: BoxDecoration(
-      color: _comparePanel,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(10),
       border: Border.all(color: const Color(0xFF263956)),
     ),
     child: DropdownButton<String>(
       value: value,
       underline: const SizedBox.shrink(),
-      dropdownColor: const Color(0xFF0D1526),
+      dropdownColor: Theme.of(context).colorScheme.surfaceContainerHighest,
       style: const TextStyle(color: Color(0xFFDAE6FF), fontSize: 11),
       items: options
           .map(
@@ -485,7 +485,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(13, 11, 13, 12),
       decoration: BoxDecoration(
-        color: _comparePanel,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFF263956)),
       ),
@@ -767,7 +767,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
   Widget _playerMatchupCard(_MatchupPair pair) => Container(
     padding: const EdgeInsets.all(15),
     decoration: BoxDecoration(
-      color: const Color(0xFF0D1526),
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
       borderRadius: BorderRadius.circular(15),
       border: Border.all(color: const Color(0xFF285177)),
     ),
@@ -810,7 +810,7 @@ class _PlayerComparisonScreenState extends State<PlayerComparisonScreen> {
   Widget _matchupDirection(String title, _MatchupStats stats) => Container(
     padding: const EdgeInsets.all(10),
     decoration: BoxDecoration(
-      color: _comparePanel,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(10),
     ),
     child: Column(

@@ -8,7 +8,7 @@ import 'team_profile_screen.dart'
 
 const _teamCompareLime = Color(0xFF00D4FF);
 const _teamCompareBlue = Color(0xFF65C9D5);
-const _teamComparePanel = Color(0xFF131C30);
+
 const _teamCompareMuted = Color(0xFF94A3B8);
 
 class TeamComparisonScreen extends StatefulWidget {
@@ -292,7 +292,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
       height: 105,
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: _teamComparePanel,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(15),
         border: Border.all(
           color: first ? const Color(0xFF285177) : const Color(0xFF315259),
@@ -333,7 +333,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
   ) => Container(
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
-      color: _teamComparePanel,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(14),
       border: Border.all(color: const Color(0xFF263956)),
     ),
@@ -422,7 +422,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
   ) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 8),
     decoration: BoxDecoration(
-      color: const Color(0xFF0D1526),
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
       borderRadius: BorderRadius.circular(10),
       border: Border.all(color: const Color(0xFF263956)),
     ),
@@ -430,7 +430,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
       value: value,
       isExpanded: true,
       underline: const SizedBox.shrink(),
-      dropdownColor: const Color(0xFF0D1526),
+      dropdownColor: Theme.of(context).colorScheme.surfaceContainerHighest,
       style: const TextStyle(color: Color(0xFFDAE6FF), fontSize: 10),
       items: options
           .map(
@@ -518,7 +518,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(13, 11, 13, 12),
       decoration: BoxDecoration(
-        color: _teamComparePanel,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFF263956)),
       ),
@@ -604,7 +604,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
   ) => Container(
     padding: const EdgeInsets.all(15),
     decoration: BoxDecoration(
-      color: const Color(0xFF0D1526),
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
       borderRadius: BorderRadius.circular(15),
       border: Border.all(color: const Color(0xFF285177)),
     ),
@@ -751,7 +751,7 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
   ) => Container(
     padding: const EdgeInsets.all(13),
     decoration: BoxDecoration(
-      color: _teamComparePanel,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(13),
       border: Border.all(color: const Color(0xFF263956)),
     ),
@@ -792,7 +792,9 @@ class _TeamComparisonScreenState extends State<TeamComparisonScreen> {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0D1526),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: color.withValues(alpha: .35)),
                   ),

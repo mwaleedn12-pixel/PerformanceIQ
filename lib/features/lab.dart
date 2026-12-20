@@ -562,7 +562,9 @@ String report(Map data) {
   );
   for (final inn in data['innings'] ?? []) {
     final bat = <String, int>{}, bowl = <String, int>{};
+    final faced = <String, int>{}, conceded = <String, int>{}, legal = <String, int>{};
     int total = 0, best = -1, overNo = 0;
+    int wickets = 0, boundaries = 0;
     final phases = [0, 0, 0];
     for (final over in inn['overs'] ?? []) {
       int score = 0;
@@ -575,7 +577,18 @@ String report(Map data) {
           (v) => v + runs['batter'] as int,
           ifAbsent: () => runs['batter'],
         );
+        final extras = b['extras'] as Map? ?? const {};
+        if (!extras.containsKey('wides')) {
+          faced.update(b['batter'], (v) => v + 1, ifAbsent: () => 1);
+        }
+        if (runs['batter'] == 4 || runs['batter'] == 6) boundaries++;
+        final bowler = b['bowler'] as String;
+        conceded.update(bowler, (v) => v + (runs['total'] as int), ifAbsent: () => runs['total'] as int);
+        if (!extras.containsKey('wides') && !extras.containsKey('noballs')) {
+          legal.update(bowler, (v) => v + 1, ifAbsent: () => 1);
+        }
         for (final w in b['wickets'] ?? []) {
+          if (!['retired hurt', 'absent hurt', 'retired not out'].contains(w['kind'])) wickets++;
           if ([
             'bowled',
             'lbw',
@@ -603,7 +616,7 @@ String report(Map data) {
     }
     if (best < 0) continue;
     out.writeln(
-      '\n${inn["team"]} • $total delivery runs\nMost productive over: $overNo ($best runs)',
+      '\n${inn["team"]} • $total runs / $wickets wickets • $boundaries boundaries\nMost productive over: $overNo ($best runs)',
     );
     if (info['match_type'] == 'T20') {
       out.writeln('Overs 1–6 / 7–15 / 16+: ${phases.join(" / ")} runs');
@@ -612,7 +625,9 @@ String report(Map data) {
       if (group.isNotEmpty) {
         final top = group.entries.reduce((a, b) => a.value >= b.value ? a : b);
         out.writeln(
-          '${top.key} • ${top.value} ${group == bat ? "runs" : "wickets"}',
+          group == bat
+              ? '${top.key} • ${top.value} runs from ${faced[top.key] ?? 0} balls • strike rate ${faced[top.key] == 0 ? "n/a" : (100 * top.value / faced[top.key]!).toStringAsFixed(1)}'
+              : '${top.key} • ${top.value} wickets • ${legal[top.key] == null || legal[top.key] == 0 ? "economy n/a" : "economy ${(6 * (conceded[top.key] ?? 0) / legal[top.key]!).toStringAsFixed(2)}"}',
         );
       }
     }

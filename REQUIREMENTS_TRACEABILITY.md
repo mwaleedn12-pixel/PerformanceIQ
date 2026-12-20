@@ -48,7 +48,7 @@ A = test/app_test.dart, R = test/archive_test.dart, P = test/preview_test.dart, 
 | FR-38 Report Export and Sharing | Implemented but unverified | features/lab, MainActivity.kt | P dialog | Android | Verify print to PDF and share sheet on device |
 | FR-39 Favorites and Watchlist | Partially implemented | main, core/account | A P | Local, profiles | Persists stable player IDs alongside legacy names and migrates favorites when directory records load; dedicated watchlist remains |
 | FR-40 Notifications | Implemented in-app | main | P settings | Local, remote match metadata | Followed-team alerts show unread count, mark-read state and empty state; background push is not configured |
-| FR-41 Admin Data Management | Partially implemented | features/curator, migrations | None | Supabase curator | Role editing and coverage only, expand management |
+| FR-41 Admin Data Management | Partially implemented | features/curator, migrations | None | Supabase curator | Curator can edit player role, country, batting style and bowling style; broader match/data management remains |
 | FR-42 Data Source and Freshness | Partially implemented | main, features/curator | P | Local, SQL | Show import timestamps throughout remote UI |
 | FR-43 Error and Empty States | Partially implemented | main, features/showcase, core/archive | A P | Local | Offline failover for configured remote and broad fault tests |
 | FR-44 Settings | Partially implemented | main, core/design | P | Local | Complete light styling across analytics and privacy settings |

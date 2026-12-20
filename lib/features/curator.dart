@@ -12,11 +12,17 @@ class Curator extends StatefulWidget {
 class _CuratorState extends State<Curator> {
   late final coverage = db!.from('data_coverage').select().single();
   final role = TextEditingController();
+  final country = TextEditingController();
+  final battingStyle = TextEditingController();
+  final bowlingStyle = TextEditingController();
   PlayerRecord? current;
   String? message;
   @override
   void dispose() {
     role.dispose();
+    country.dispose();
+    battingStyle.dispose();
+    bowlingStyle.dispose();
     super.dispose();
   }
 
@@ -57,6 +63,9 @@ class _CuratorState extends State<Curator> {
           onSelected: (p) => setState(() {
             current = p;
             role.text = p.role ?? '';
+            country.text = p.country ?? '';
+            battingStyle.text = p.battingStyle ?? '';
+            bowlingStyle.text = p.bowlingStyle ?? '';
             message = null;
           }),
         ),
@@ -69,14 +78,33 @@ class _CuratorState extends State<Curator> {
             ),
             maxLength: 60,
           ),
+          TextField(
+            controller: country,
+            decoration: const InputDecoration(labelText: 'Country / board'),
+            maxLength: 80,
+          ),
+          TextField(
+            controller: battingStyle,
+            decoration: const InputDecoration(labelText: 'Batting style'),
+            maxLength: 80,
+          ),
+          TextField(
+            controller: bowlingStyle,
+            decoration: const InputDecoration(labelText: 'Bowling style'),
+            maxLength: 80,
+          ),
           FilledButton(
             onPressed: () async {
-              final p = current!, v = role.text.trim();
-              if (v.isEmpty) return;
+              final p = current!;
               try {
                 await db!
                     .from('cricket_players')
-                    .update({'role': v})
+                    .update({
+                      'role': role.text.trim().isEmpty ? null : role.text.trim(),
+                      'country': country.text.trim().isEmpty ? null : country.text.trim(),
+                      'batting_style': battingStyle.text.trim().isEmpty ? null : battingStyle.text.trim(),
+                      'bowling_style': bowlingStyle.text.trim().isEmpty ? null : bowlingStyle.text.trim(),
+                    })
                     .eq('player_id', p.playerId!)
                     .select('player_id')
                     .single();

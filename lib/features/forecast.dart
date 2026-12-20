@@ -16,6 +16,7 @@ class _ForecastState extends State<Forecast> {
       .then((s) => jsonDecode(s) as Map);
   late String? format = widget.player.formats.firstOrNull;
   double? scenario;
+  String? venueScenario, opponentScenario;
   bool reveal = false;
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -66,12 +67,46 @@ class _ForecastState extends State<Forecast> {
               double.infinity,
             );
             final formEffect = m['slope'] * x;
+            final venueEffects = Map<String, dynamic>.from(m['venue_effects'] ?? {});
+            final opponentEffects = Map<String, dynamic>.from(m['opponent_effects'] ?? {});
+            final contextPrefix = '${widget.player.playerId}|$format|';
+            final venues = venueEffects.keys
+                .where((key) => key.startsWith(contextPrefix))
+                .map((key) => key.substring(contextPrefix.length))
+                .toList()..sort();
+            final opponents = opponentEffects.keys
+                .where((key) => key.startsWith(contextPrefix))
+                .map((key) => key.substring(contextPrefix.length))
+                .toSet().toList()..sort();
+            final venueEffect = (venueEffects['$contextPrefix${venueScenario ?? ''}'] as num?)?.toDouble() ?? 0.0;
+            final opponentEffect = (opponentEffects['$contextPrefix${opponentScenario ?? ''}'] as num?)?.toDouble() ?? 0.0;
+            final contextualY = (y + venueEffect + opponentEffect).clamp(0, double.infinity);
             return Column(
               children: [
                 FilledButton(
                   onPressed: () => setState(() => reveal = true),
                   child: const Text('Generate prediction'),
                 ),
+                DropdownButtonFormField<String>(
+                  value: venueScenario,
+                  decoration: const InputDecoration(labelText: 'Venue scenario'),
+                  items: [
+                    const DropdownMenuItem(value: null, child: Text('No venue adjustment')),
+                    for (final venue in venues) DropdownMenuItem(value: venue, child: Text(venue)),
+                  ],
+                  onChanged: (value) => setState(() => venueScenario = value),
+                ),
+                DropdownButtonFormField<String>(
+                  value: opponentScenario,
+                  decoration: const InputDecoration(labelText: 'Opponent scenario'),
+                  items: [
+                    const DropdownMenuItem(value: null, child: Text('No opponent adjustment')),
+                    for (final opponent in opponents) DropdownMenuItem(value: opponent, child: Text(opponent)),
+                  ],
+                  onChanged: (value) => setState(() => opponentScenario = value),
+                ),
+                if (venues.isEmpty || opponents.isEmpty)
+                  const Text('Context adjustments appear only when training history has at least five examples for that venue or opponent.'),
                 if (reveal)
                   Card(
                     child: Padding(
@@ -80,13 +115,15 @@ class _ForecastState extends State<Forecast> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text('Estimated next-innings runs', style: Theme.of(context).textTheme.titleMedium),
-                          Text(y.toStringAsFixed(1), style: Theme.of(context).textTheme.headlineLarge),
+                          Text(contextualY.toStringAsFixed(1), style: Theme.of(context).textTheme.headlineLarge),
                           const SizedBox(height: 12),
                           const Text('Factors used by this model'),
                           const SizedBox(height: 6),
                           _FactorRow(label: 'Recent form (last five mean)', value: '${x.toStringAsFixed(1)} runs'),
                           _FactorRow(label: 'Recent-form contribution', value: '${formEffect.toStringAsFixed(1)} runs'),
                           _FactorRow(label: 'Historical model baseline', value: '${(m['intercept'] as num).toStringAsFixed(1)} runs'),
+                          if (venueScenario != null) _FactorRow(label: 'Venue adjustment • $venueScenario', value: '${venueEffect >= 0 ? '+' : ''}${venueEffect.toStringAsFixed(1)} runs'),
+                          if (opponentScenario != null) _FactorRow(label: 'Opponent adjustment • $opponentScenario', value: '${opponentEffect >= 0 ? '+' : ''}${opponentEffect.toStringAsFixed(1)} runs'),
                           const SizedBox(height: 8),
                           const Text('Estimate = recent-form contribution + historical baseline. Other context, such as venue and opponent, is not included in this model.'),
                         ],
@@ -107,11 +144,11 @@ class _ForecastState extends State<Forecast> {
                     onChanged: (v) => setState(() => scenario = v),
                   ),
                   Text(
-                    'Scenario: ${(m["slope"] * (scenario ?? x) + m["intercept"]).toStringAsFixed(1)} runs. Only recent form changes.',
+                    'Scenario: ${(m["slope"] * (scenario ?? x) + m["intercept"] + venueEffect + opponentEffect).clamp(0, double.infinity).toStringAsFixed(1)} runs, including selected context.',
                   ),
                 ],
                 Text(
-                  'Trained ${m["trained"]} through ${m["through"]}. Linear regression • historical PSL T20 only. Held-out ${m["test_size"]} examples from ${m["split"]}. MAE ${m["mae"].toStringAsFixed(2)}, RMSE ${m["rmse"].toStringAsFixed(2)}, mean baseline MAE ${m["baseline_mae"].toStringAsFixed(2)} runs. Historical errors are not confidence bounds.',
+                  'Trained ${m["trained"]} through ${m["through"]}. Linear regression • historical PSL T20 only. Held-out ${m["test_size"]} examples from ${m["split"]}. MAE ${m["mae"].toStringAsFixed(2)}, context-adjusted MAE ${m["context_mae"].toStringAsFixed(2)}, RMSE ${m["rmse"].toStringAsFixed(2)}, mean baseline MAE ${m["baseline_mae"].toStringAsFixed(2)} runs. Historical errors are not confidence bounds.',
                 ),
               ],
             );

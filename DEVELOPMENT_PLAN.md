@@ -25,6 +25,7 @@
 - FR-44 profile settings now offer confirmed clearing of saved reports, analyst chat history and read-alert markers.
 - FR-28 selected XI and role assignments now persist in account storage and restore on reopening the scouting lab.
 - FR-39 profile now opens a dedicated watchlist screen for managing followed players and teams.
+- FR-27 prediction training now learns shrunk venue/opponent residual adjustments from earlier data only, exposes supported contexts as what-if selectors, and records held-out context MAE.
 - Phases 1–2. Restored Android in isolation, offline pub get resolved, layout and wicket regressions tested. APK attempt returned No Android SDK.
 - Phases 3–6. Material shell, Inter, launch flow, real Supabase Auth integration, and guest settings added. Android camera and auth callback tests pending.
 - Phases 7–9. Added profile sections, stats, rankings, scorecard chart, saved reports, administrator validation tool and new SQL migration. Remote rollout pending.

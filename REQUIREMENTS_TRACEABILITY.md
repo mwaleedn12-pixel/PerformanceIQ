@@ -46,7 +46,7 @@ A = test/app_test.dart, R = test/archive_test.dart, P = test/preview_test.dart, 
 | FR-36 AI Sports Analyst Chat | Partially implemented | features/lab, supabase/functions/analyst, 202612210001_analyst_daily_quota | P R | Local, optional AI | Adds atomic 20-call daily per-user quota and provider response validation; broader retrieval and live provider verification remain |
 | FR-37 Saved Reports | Implemented with atomic profile merge | features/lab, core/account, 202612210002_atomic_saved_reports | P | Local, profiles | Save, rename and deletion use a row-locked RPC to preserve other settings and reject duplicate titles; apply migration and verify multi-device behavior |
 | FR-38 Report Export and Sharing | Implemented but unverified | features/lab, MainActivity.kt | P dialog | Android | Verify print to PDF and share sheet on device |
-| FR-39 Favorites and Watchlist | Partially implemented | main, core/account | A P | Local, profiles | Dedicated watchlist, stable ID migration |
+| FR-39 Favorites and Watchlist | Partially implemented | main, core/account | A P | Local, profiles | Persists stable player IDs alongside legacy names and migrates favorites when directory records load; dedicated watchlist remains |
 | FR-40 Notifications | Partially implemented | main | P settings | Local | Home alerts for followed teams, no background push |
 | FR-41 Admin Data Management | Partially implemented | features/curator, migrations | None | Supabase curator | Role editing and coverage only, expand management |
 | FR-42 Data Source and Freshness | Partially implemented | main, features/curator | P | Local, SQL | Show import timestamps throughout remote UI |

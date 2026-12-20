@@ -119,6 +119,7 @@ class _AuthScreenState extends State<AuthScreen> {
   List<PlayerRecord> get _directoryPlayers => _remotePlayers ?? samplePlayers;
   String _preferredFormat = 'T20';
   final _favoritePlayers = <String>{}, _favoriteTeams = <String>{};
+  final _favoritePlayerIds = <String>{};
 
   @override
   void dispose() {
@@ -229,6 +230,7 @@ class _AuthScreenState extends State<AuthScreen> {
       resetting = false;
       _mode = AuthMode.signIn;
       _favoritePlayers.clear();
+      _favoritePlayerIds.clear();
       _favoriteTeams.clear();
     });
   }
@@ -262,6 +264,9 @@ class _AuthScreenState extends State<AuthScreen> {
         _favoritePlayers
           ..clear()
           ..addAll(List<String>.from(d['players'] ?? []));
+        _favoritePlayerIds
+          ..clear()
+          ..addAll(List<String>.from(d['player_ids'] ?? []));
         _favoriteTeams
           ..clear()
           ..addAll(List<String>.from(d['teams'] ?? []));
@@ -269,6 +274,7 @@ class _AuthScreenState extends State<AuthScreen> {
         _weeklyDigest = d['digest'] ?? false;
         ready = true;
       });
+      if (_migrateFavoritePlayerIds()) persist();
     } catch (_) {
       notice('Profile unavailable. Check the migration and connection.');
     }
@@ -279,6 +285,7 @@ class _AuthScreenState extends State<AuthScreen> {
     account.data.addAll({
       'name': _nameController.text,
       'players': _favoritePlayers.toList(),
+      'player_ids': _favoritePlayerIds.toList(),
       'teams': _favoriteTeams.toList(),
       'format': _preferredFormat,
       'digest': _weeklyDigest,
@@ -287,6 +294,31 @@ class _AuthScreenState extends State<AuthScreen> {
       await account.save();
     } catch (_) {
       notice('Could not save changes. Retry from Profile.');
+    }
+  }
+
+  bool _isPlayerFavorite(PlayerRecord player) =>
+      _favoritePlayers.contains(player.name) ||
+      (player.playerId != null && _favoritePlayerIds.contains(player.playerId));
+
+  bool _migrateFavoritePlayerIds() {
+    var changed = false;
+    for (final player in _directoryPlayers) {
+      if (_favoritePlayers.contains(player.name) && player.playerId != null) {
+        changed |= _favoritePlayerIds.add(player.playerId!);
+      }
+    }
+    return changed;
+  }
+
+  void _togglePlayerFavorite(PlayerRecord player) {
+    final favorite = _isPlayerFavorite(player);
+    if (favorite) {
+      _favoritePlayers.remove(player.name);
+      if (player.playerId != null) _favoritePlayerIds.remove(player.playerId);
+    } else {
+      _favoritePlayers.add(player.name);
+      if (player.playerId != null) _favoritePlayerIds.add(player.playerId!);
     }
   }
 
@@ -391,6 +423,7 @@ class _AuthScreenState extends State<AuthScreen> {
         _remoteMatches = matchRows.map(MatchRecord.fromSupabase).toList();
         _loadingPlayers = false;
       });
+      if (ready && _migrateFavoritePlayerIds()) persist();
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -453,12 +486,10 @@ class _AuthScreenState extends State<AuthScreen> {
         builder: (_) => PlayerProfileScreen(
           player: player,
           onCompare: () => _openPlayerComparison(player),
-          favorite: _favoritePlayers.contains(player.name),
+          favorite: _isPlayerFavorite(player),
           onStar: () {
             setState(() {
-              if (!_favoritePlayers.remove(player.name)) {
-                _favoritePlayers.add(player.name);
-              }
+              _togglePlayerFavorite(player);
             });
             persist();
           },
@@ -1662,7 +1693,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Widget _playerCard(PlayerRecord player) {
-    final isFavorite = _favoritePlayers.contains(player.name);
+    final isFavorite = _isPlayerFavorite(player);
     final details = [
       player.role,
       player.country,
@@ -1725,9 +1756,7 @@ class _AuthScreenState extends State<AuthScreen> {
               IconButton(
                 tooltip: isFavorite ? 'Remove favorite' : 'Add favorite',
                 onPressed: () => setState(() {
-                  isFavorite
-                      ? _favoritePlayers.remove(player.name)
-                      : _favoritePlayers.add(player.name);
+                  _togglePlayerFavorite(player);
                   persist();
                 }),
                 icon: Icon(

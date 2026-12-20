@@ -65,6 +65,7 @@ class _ForecastState extends State<Forecast> {
               0,
               double.infinity,
             );
+            final formEffect = m['slope'] * x;
             return Column(
               children: [
                 FilledButton(
@@ -72,9 +73,25 @@ class _ForecastState extends State<Forecast> {
                   child: const Text('Generate prediction'),
                 ),
                 if (reveal)
-                  Text(
-                    '${y.toStringAsFixed(1)} expected runs • last five mean $x',
-                    style: Theme.of(context).textTheme.headlineSmall,
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Estimated next-innings runs', style: Theme.of(context).textTheme.titleMedium),
+                          Text(y.toStringAsFixed(1), style: Theme.of(context).textTheme.headlineLarge),
+                          const SizedBox(height: 12),
+                          const Text('Factors used by this model'),
+                          const SizedBox(height: 6),
+                          _FactorRow(label: 'Recent form (last five mean)', value: '${x.toStringAsFixed(1)} runs'),
+                          _FactorRow(label: 'Recent-form contribution', value: '${formEffect.toStringAsFixed(1)} runs'),
+                          _FactorRow(label: 'Historical model baseline', value: '${(m['intercept'] as num).toStringAsFixed(1)} runs'),
+                          const SizedBox(height: 8),
+                          const Text('Estimate = recent-form contribution + historical baseline. Other context, such as venue and opponent, is not included in this model.'),
+                        ],
+                      ),
+                    ),
                   ),
                 if (reveal) ...[
                   Text(
@@ -100,6 +117,23 @@ class _ForecastState extends State<Forecast> {
             );
           },
         ),
+      ],
+    ),
+  );
+}
+
+class _FactorRow extends StatelessWidget {
+  const _FactorRow({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(
+      children: [
+        Expanded(child: Text(label)),
+        Text(value, style: Theme.of(context).textTheme.titleSmall),
       ],
     ),
   );

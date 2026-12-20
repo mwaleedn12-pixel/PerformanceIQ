@@ -33,7 +33,7 @@ A = test/app_test.dart, R = test/archive_test.dart, P = test/preview_test.dart, 
 | FR-23 Rankings and Leaderboards | Implemented but unverified | features/lab, core/local, 202612200001_rankings_filters | None this change | Local, Supabase migrations | Apply migrations and verify online season, tournament, date, metric and sample filters against known results |
 | FR-24 Search and Filters | Implemented but unverified | main, features/lab | None this change | Local, imported directories | Verify combined searches against imported aliases and mixed filter selections |
 | FR-25 Performance Predictions | Completed and tested | ml/train_model.py, features/forecast | M P | PSL | Test future seasons, add context features |
-| FR-26 Prediction Explanation | Partially implemented | features/forecast | P | PSL | Show additional factors when modeled |
+| FR-26 Prediction Explanation | Implemented for current model | features/forecast | P | PSL | Displays recent-form input, its model contribution, and the baseline; venue and opponent are not modeled |
 | FR-27 What-if Simulator | Partially implemented | features/forecast | P screen | PSL | Add opponent and venue inputs after training |
 | FR-28 Team Combination Analyzer | Partially implemented | features/scouting | P screen | PSL | Add roles, eligibility and lineup persistence |
 | FR-29 Opponent Weakness Finder | Partially implemented | features/scouting | P screen | PSL | Add phase-specific weaknesses |

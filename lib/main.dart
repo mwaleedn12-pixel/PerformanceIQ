@@ -1069,6 +1069,14 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget _homeDashboard() {
     final list = [..._directoryPlayers]
       ..sort((a, b) => (b.matchCount ?? 0).compareTo(a.matchCount ?? 0));
+    final teamAlerts = (_remoteMatches ?? <MatchRecord>[])
+        .where(
+          (match) =>
+              _weeklyDigest &&
+              match.teams.any(_favoriteTeams.contains) &&
+              !(account.data['seen'] ?? []).contains(match.matchId),
+        )
+        .toList();
     final p =
         list.where((p) => _favoritePlayers.contains(p.name)).firstOrNull ??
         list.where((p) => p.playerId == '8a75e999').firstOrNull ??
@@ -1172,12 +1180,14 @@ class _AuthScreenState extends State<AuthScreen> {
             ),
           ),
         const SizedBox(height: 20),
-        if (_weeklyDigest)
-          for (final match in (_remoteMatches ?? <MatchRecord>[]).where(
-            (m) =>
-                m.teams.any(_favoriteTeams.contains) &&
-                !(account.data['seen'] ?? []).contains(m.matchId),
-          ))
+        if (_weeklyDigest && _favoriteTeams.isNotEmpty) ...[
+          _sectionTitle('TEAM ALERTS • ${teamAlerts.length} UNREAD'),
+          if (teamAlerts.isEmpty)
+            const ListTile(
+              leading: Icon(Icons.notifications_none),
+              title: Text('No new followed-team match updates.'),
+            ),
+          for (final match in teamAlerts)
             Card(
               child: ListTile(
                 leading: const Icon(Icons.notifications_active_outlined),
@@ -1201,6 +1211,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
               ),
             ),
+        ],
         _sectionTitle('QUICK ANALYTICS'),
         const SizedBox(height: 10),
         Row(

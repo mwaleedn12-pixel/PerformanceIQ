@@ -18,6 +18,7 @@
 - FR-36 analyst endpoint now enforces a per-user daily request quota and rejects malformed/oversized provider output; apply its migration before deployment.
 - FR-37 signed-in saved report edits now use an atomic profile merge to avoid clobbering unrelated settings and prevent duplicate titles.
 - FR-39 player favorites now persist stable player IDs alongside legacy names and migrate saved names once directory records become available.
+- FR-40 followed-team home alerts now show an unread count and a clear empty state; push delivery still requires external setup.
 - Phases 1–2. Restored Android in isolation, offline pub get resolved, layout and wicket regressions tested. APK attempt returned No Android SDK.
 - Phases 3–6. Material shell, Inter, launch flow, real Supabase Auth integration, and guest settings added. Android camera and auth callback tests pending.
 - Phases 7–9. Added profile sections, stats, rankings, scorecard chart, saved reports, administrator validation tool and new SQL migration. Remote rollout pending.

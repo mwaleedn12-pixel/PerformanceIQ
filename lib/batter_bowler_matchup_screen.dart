@@ -8,7 +8,7 @@ import 'core/supabase_config.dart';
 import 'models/player_record.dart';
 
 const _matchupLime = Color(0xFF00D4FF);
-const _matchupPanel = Color(0xFF131C30);
+
 const _matchupMuted = Color(0xFF94A3B8);
 
 class BatterBowlerMatchupScreen extends StatefulWidget {
@@ -252,7 +252,7 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
       height: 96,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: _matchupPanel,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: isBatter ? const Color(0xFF285177) : const Color(0xFF315259),
@@ -295,14 +295,14 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
   ) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10),
     decoration: BoxDecoration(
-      color: _matchupPanel,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(10),
       border: Border.all(color: const Color(0xFF263956)),
     ),
     child: DropdownButton<String>(
       value: value,
       underline: const SizedBox.shrink(),
-      dropdownColor: const Color(0xFF0D1526),
+      dropdownColor: Theme.of(context).colorScheme.surfaceContainerHighest,
       style: const TextStyle(color: Color(0xFFDAE6FF), fontSize: 11),
       items: options
           .map(
@@ -319,7 +319,7 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
   Widget _contextCard(_MatchupStats stats, String format) => Container(
     padding: const EdgeInsets.all(13),
     decoration: BoxDecoration(
-      color: const Color(0xFF103550),
+      color: Theme.of(context).colorScheme.primaryContainer,
       borderRadius: BorderRadius.circular(12),
       border: Border.all(color: const Color(0xFF263956)),
     ),
@@ -358,7 +358,7 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
   Widget _summaryMetric(String label, String value) => Container(
     padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 10),
     decoration: BoxDecoration(
-      color: _matchupPanel,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(12),
       border: Border.all(color: const Color(0xFF263956)),
     ),
@@ -389,7 +389,7 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
   Widget _metricPanel(_MatchupStats stats) => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: _matchupPanel,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(14),
       border: Border.all(color: const Color(0xFF263956)),
     ),
@@ -448,7 +448,7 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: _matchupPanel,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: const Color(0xFF263956)),
       ),
@@ -516,7 +516,7 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
   Widget _dismissalPanel(_MatchupStats stats) => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: _matchupPanel,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(14),
       border: Border.all(color: const Color(0xFF263956)),
     ),
@@ -544,7 +544,9 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0D1526),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
@@ -581,7 +583,7 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
               margin: const EdgeInsets.only(bottom: 7),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: _matchupPanel,
+                color: Theme.of(context).colorScheme.surface,
                 borderRadius: BorderRadius.circular(11),
                 border: Border.all(color: const Color(0xFF263956)),
               ),
@@ -641,7 +643,7 @@ class _BatterBowlerMatchupScreenState extends State<BatterBowlerMatchupScreen> {
   Widget _emptyState() => Container(
     padding: const EdgeInsets.all(24),
     decoration: BoxDecoration(
-      color: _matchupPanel,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(14),
       border: Border.all(color: const Color(0xFF263956)),
     ),

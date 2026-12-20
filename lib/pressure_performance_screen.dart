@@ -7,7 +7,7 @@ import 'core/supabase_config.dart';
 import 'models/player_record.dart';
 
 const _pressureLime = Color(0xFF00D4FF);
-const _pressurePanel = Color(0xFF131C30);
+
 const _pressureMuted = Color(0xFF94A3B8);
 
 const _pressureContextNames = ['Close chase', 'Late overs', 'Knockout'];
@@ -166,7 +166,7 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
                       }),
                       showCheckmark: false,
                       selectedColor: const Color(0xFF103550),
-                      backgroundColor: _pressurePanel,
+                      backgroundColor: Theme.of(context).colorScheme.surface,
                       labelStyle: TextStyle(
                         color: _contexts.contains(name)
                             ? _pressureLime
@@ -266,14 +266,14 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
   ) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 9),
     decoration: BoxDecoration(
-      color: _pressurePanel,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(10),
       border: Border.all(color: const Color(0xFF263956)),
     ),
     child: DropdownButton<String>(
       value: value,
       underline: const SizedBox.shrink(),
-      dropdownColor: const Color(0xFF0D1526),
+      dropdownColor: Theme.of(context).colorScheme.surfaceContainerHighest,
       style: const TextStyle(color: Color(0xFFDAE6FF), fontSize: 10),
       items: options
           .map(
@@ -333,7 +333,7 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
   Widget _summaryMetric(String label, String value) => Container(
     padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 7),
     decoration: BoxDecoration(
-      color: _pressurePanel,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(11),
       border: Border.all(color: const Color(0xFF263956)),
     ),
@@ -523,7 +523,7 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: _pressurePanel,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: const Color(0xFF263956)),
       ),
@@ -650,7 +650,7 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
                   vertical: 10,
                 ),
                 decoration: BoxDecoration(
-                  color: _pressurePanel,
+                  color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(11),
                   border: Border.all(color: const Color(0xFF263956)),
                 ),
@@ -726,7 +726,7 @@ class _PressurePerformanceScreenState extends State<PressurePerformanceScreen> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, updateDialog) => AlertDialog(
-          backgroundColor: _pressurePanel,
+          backgroundColor: Theme.of(context).colorScheme.surface,
           title: const Text('Pressure rules', style: TextStyle(fontSize: 17)),
           content: Column(
             mainAxisSize: MainAxisSize.min,

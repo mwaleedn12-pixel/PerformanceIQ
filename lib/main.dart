@@ -26,6 +26,13 @@ bool supabaseAvailable = false;
 StreamSubscription<AuthState>? launchListener;
 bool pendingReset = false;
 
+String? _freshnessLabel(String? value) {
+  final date = value == null ? null : DateTime.tryParse(value)?.toUtc();
+  return date == null
+      ? null
+      : '${date.toIso8601String().replaceFirst('T', ' ').split('.').first} UTC';
+}
+
 String _normalizeSearchText(String value) => value
     .toLowerCase()
     .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
@@ -435,7 +442,7 @@ class _AuthScreenState extends State<AuthScreen> {
         Uri.parse('${SupabaseConfig.url}/rest/v1/cricket_matches').replace(
           queryParameters: {
             'select':
-                'match_id,match_date,match_type,teams,season,venue,winner,event_name',
+                'match_id,match_date,match_type,teams,season,venue,winner,event_name,imported_at',
             'order': 'match_date.desc,match_id.desc',
             'limit': '6',
           },
@@ -636,7 +643,7 @@ class _AuthScreenState extends State<AuthScreen> {
             .replace(
               queryParameters: {
                 'select':
-                    'match_id,match_date,match_type,teams,season,venue,winner,event_name',
+                    'match_id,match_date,match_type,teams,season,venue,winner,event_name,imported_at',
                 'order': 'match_date.desc,match_id.desc',
                 'limit': '500',
                 'offset': '$offset',
@@ -1311,6 +1318,11 @@ class _AuthScreenState extends State<AuthScreen> {
           const Text(
             'Offline • 357 PSL matches · 2016–2026 · Cricsheet',
             style: TextStyle(color: AppColors.muted, fontSize: 11),
+          ),
+        if (_remoteMatches?.isNotEmpty == true && supabaseAvailable)
+          Text(
+            'Source data imported ${_freshnessLabel(_remoteMatches!.first.importedAt) ?? "timestamp unavailable"}',
+            style: const TextStyle(color: AppColors.muted, fontSize: 11),
           ),
         if (_remoteMatches == null)
           const Text('Loading historical scorecards…')

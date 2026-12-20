@@ -51,7 +51,7 @@ A = test/app_test.dart, R = test/archive_test.dart, P = test/preview_test.dart, 
 | FR-41 Admin Data Management | Partially implemented | features/curator, migrations | None | Supabase curator | Curator can edit player role, country, batting style and bowling style; broader match/data management remains |
 | FR-42 Data Source and Freshness | Partially implemented | features/curator, migrations | None | Supabase coverage view | Curator now shows readable latest import and match dates with coverage counts; broader remote screens still need freshness labels |
 | FR-43 Error and Empty States | Partially implemented | main, features/showcase, core/archive | A P | Local | Configured match-directory failures now fall back to bundled PSL data with an offline banner; broad remote failover and fault verification remain |
-| FR-44 Settings | Partially implemented | main, core/design | P | Local | Complete light styling across analytics and privacy settings |
+| FR-44 Settings | Partially implemented | main, core/design, core/account | P | Local, profiles | Adds confirmed deletion of saved reports, analyst chat history and read-alert markers; light styling across analytics screens remains |
 
 ## Android packaging evidence (2026-12-19)
 Built `build/app/outputs/flutter-apk/app-release.apk`. Android aapt confirmed com.performanceiq.performance_iq 1.0.0 (1) for arm64-v8a, armeabi-v7a and x86_64. Android apksigner verified the debug signature. APK SHA-256 is `2CCA5C1CFF75D0807F7275B1028A5A09BF91F432F16B612862A0D1EBE45964D9`.

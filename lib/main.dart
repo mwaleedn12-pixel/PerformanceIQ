@@ -324,6 +324,32 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
+  Future<void> _clearSavedActivity() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Clear saved activity?'),
+        content: const Text('This removes saved reports, analyst chat history and read alert markers from this profile.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Clear activity')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final old = Map<String, dynamic>.from(account.data);
+    account.data.remove('reports');
+    account.data.remove('chat');
+    account.data.remove('seen');
+    try {
+      await account.save();
+      if (mounted) notice('Saved activity cleared.');
+    } catch (_) {
+      account.data = old;
+      if (mounted) notice('Could not clear saved activity. Please retry.');
+    }
+  }
+
   Future<void> _submit() async {
     if (_busy || !_formKey.currentState!.validate()) return;
     final auth = db?.auth;
@@ -2865,6 +2891,7 @@ class _AuthScreenState extends State<AuthScreen> {
             (await SharedPreferences.getInstance()).setBool('day', v);
           },
         ),
+        action('Clear saved activity', Icons.delete_outline, _clearSavedActivity),
         if (!ready)
           action('Retry profile sync', Icons.refresh, enter)
         else

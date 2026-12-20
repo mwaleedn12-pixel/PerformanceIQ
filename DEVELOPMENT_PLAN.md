@@ -22,6 +22,7 @@
 - FR-41 curator player editor now updates role, country and batting/bowling styles under existing curator-only RLS.
 - FR-42 curator coverage now displays last import time, latest match date and key coverage counts in readable fields.
 - FR-43 match-directory requests now fall back to bundled PSL matches when a configured remote fails, with an explicit offline-state banner.
+- FR-44 profile settings now offer confirmed clearing of saved reports, analyst chat history and read-alert markers.
 - Phases 1–2. Restored Android in isolation, offline pub get resolved, layout and wicket regressions tested. APK attempt returned No Android SDK.
 - Phases 3–6. Material shell, Inter, launch flow, real Supabase Auth integration, and guest settings added. Android camera and auth callback tests pending.
 - Phases 7–9. Added profile sections, stats, rankings, scorecard chart, saved reports, administrator validation tool and new SQL migration. Remote rollout pending.
